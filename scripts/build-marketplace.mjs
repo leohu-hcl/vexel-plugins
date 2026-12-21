@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
  * Builds the static Vexel plugin marketplace (`dist/`):
- *   - Packs any `plugins/<dir>/` containing `manifest.json` into `dist/packages/<dir>-<ver>.vpkg`
- *   - Merges validated external plugin entries from `external-plugins.json`
- *   - Generates `dist/marketplace-index.json` with absolute HTTPS download URLs
- *   - Generates a static landing page `dist/index.html` for GitHub Pages
+ *   - Packs pure-JS / Node Sidecar `plugins/<dir>/` into `dist/packages/<dir>-<ver>.vpkg`
+ *   - Merges multi-platform Rust Sidecar `.meta.json` artifacts from `--native-manifests <dir>`
+ *     (pointing to GitHub Release `--release-base-url <url>`), OR auto-packs locally compiled
+ *     release binaries from `sidecars/target/release/` for local testing
+ *   - Merges validated external entries from `external-plugins.json`
+ *   - Generates `dist/marketplace-index.json` (with `platformDownloads`) and `dist/index.html`
  */
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -18,6 +20,33 @@ const PLUGINS_DIR = path.join(ROOT, "plugins");
 const DIST_DIR = path.join(ROOT, "dist");
 const PACKAGES_DIR = path.join(DIST_DIR, "packages");
 
+function parseArgs(argv) {
+  const args = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i].startsWith("--")) {
+      args[argv[i].slice(2)] = argv[i + 1];
+      i++;
+    }
+  }
+  return args;
+}
+
+function currentPlatformKey() {
+  if (process.platform === "win32" && process.arch === "x64") return "windows-x86_64";
+  if (process.platform === "win32" && process.arch === "arm64") return "windows-aarch64";
+  if (process.platform === "darwin" && process.arch === "arm64") return "macos-aarch64";
+  if (process.platform === "darwin" && process.arch === "x64") return "macos-x86_64";
+  if (process.platform === "linux" && process.arch === "x64") return "linux-x86_64";
+  return "any";
+}
+
+function isNativeBinaryManifest(manifest) {
+  if (manifest.tier !== "external_bridge" || !manifest.backend?.entry) return false;
+  const entries = Object.values(manifest.backend.entry);
+  if (entries.length === 0) return false;
+  return entries.every((rel) => !/\.(mjs|js|cjs|py)$/i.test(String(rel)));
+}
+
 const VALID_CAPS = new Set([
   "assets:read",
   "fs:workspace-read",
@@ -30,21 +59,16 @@ const VALID_CAPS = new Set([
   "ui:toast",
 ]);
 
-// IEEE 802.3 CRC32 (zero external dependencies)
 const CRC_TABLE = new Uint32Array(256);
 for (let i = 0; i < 256; i++) {
   let c = i;
-  for (let k = 0; k < 8; k++) {
-    c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  }
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
   CRC_TABLE[i] = c >>> 0;
 }
 
 function crc32(buf) {
   let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) {
-    c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-  }
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
 
@@ -158,6 +182,16 @@ function validateExternalManifest(manifest, sourceLabel) {
   }
 }
 
+function collectMetaJsonFiles(dir, out = []) {
+  if (!dir || !fs.existsSync(dir)) return out;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) collectMetaJsonFiles(full, out);
+    else if (e.isFile() && e.name.endsWith(".meta.json")) out.push(full);
+  }
+  return out;
+}
+
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -166,8 +200,15 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+const args = parseArgs(process.argv.slice(2));
 const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog.json"), "utf8"));
 const baseUrl = String(catalog.baseUrl || "https://leohu-hcl.github.io/vexel-plugins").replace(/\/+$/, "");
+const nativeManifestsDir = args["native-manifests"]
+  ? path.resolve(ROOT, args["native-manifests"])
+  : null;
+const releaseBaseUrl = args["release-base-url"]
+  ? String(args["release-base-url"]).replace(/\/+$/, "")
+  : `${baseUrl}/packages`;
 
 fs.rmSync(DIST_DIR, { recursive: true, force: true });
 fs.mkdirSync(PACKAGES_DIR, { recursive: true });
@@ -175,13 +216,27 @@ fs.mkdirSync(PACKAGES_DIR, { recursive: true });
 const seenIds = new Set();
 const marketplacePlugins = [];
 
-// 1. Pack in-repo external `.vpkg` plugins from `plugins/*/`
+// 0. Collect CI-built multi-platform native sidecar metadata (grouped by plugin id)
+const nativeMetaByPlugin = new Map();
+if (nativeManifestsDir) {
+  for (const file of collectMetaJsonFiles(nativeManifestsDir)) {
+    const meta = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!nativeMetaByPlugin.has(meta.id)) {
+      nativeMetaByPlugin.set(meta.id, []);
+    }
+    nativeMetaByPlugin.get(meta.id).push(meta);
+  }
+}
+
+// 1. Pack in-repo `.vpkg` plugins from `plugins/*/`
 if (fs.existsSync(PLUGINS_DIR)) {
   const dirs = fs
     .readdirSync(PLUGINS_DIR, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name)
     .sort();
+
+  const localPlat = currentPlatformKey();
 
   for (const dirName of dirs) {
     const dirPath = path.join(PLUGINS_DIR, dirName);
@@ -190,6 +245,94 @@ if (fs.existsSync(PLUGINS_DIR)) {
 
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     validateExternalManifest(manifest, `plugins/${dirName}/manifest.json`);
+
+    if (isNativeBinaryManifest(manifest)) {
+      const ciMetas = nativeMetaByPlugin.get(manifest.id);
+      if (ciMetas && ciMetas.length > 0) {
+        const platformDownloads = {};
+        for (const m of ciMetas.sort((a, b) => a.platform.localeCompare(b.platform))) {
+          platformDownloads[m.platform] = {
+            downloadUrl: `${releaseBaseUrl}/${m.fileName}`,
+            sha256: m.sha256,
+          };
+        }
+        const primary =
+          platformDownloads["windows-x86_64"] ||
+          platformDownloads[localPlat] ||
+          Object.values(platformDownloads)[0];
+        if (seenIds.has(manifest.id)) throw new Error(`Duplicate plugin id: ${manifest.id}`);
+        seenIds.add(manifest.id);
+        marketplacePlugins.push({
+          id: manifest.id,
+          name: manifest.name,
+          version: manifest.version,
+          tier: manifest.tier,
+          author: manifest.author || "Vexel Official",
+          description: manifest.description || "",
+          capabilities: manifest.capabilities || [],
+          downloadUrl: primary.downloadUrl,
+          sha256: primary.sha256,
+          platformDownloads,
+          tags: Array.isArray(manifest.tags) ? manifest.tags : ["Tier 2 Sidecar"],
+        });
+        console.log(
+          `[indexed-native] ${manifest.id} v${manifest.version} (${Object.keys(platformDownloads).join(", ")})`,
+        );
+        continue;
+      }
+
+      // Local fallback: if release binary exists in `sidecars/target/release/`, pack for current platform
+      const backendRel = manifest.backend?.entry?.[localPlat];
+      const binBase = backendRel ? path.basename(backendRel) : "";
+      const localBin = binBase ? path.join(ROOT, "sidecars", "target", "release", binBase) : "";
+      if (localBin && fs.existsSync(localBin)) {
+        execFileSync(
+          process.execPath,
+          [
+            path.join(ROOT, "scripts", "pack-native-plugin.mjs"),
+            "--plugin",
+            dirName,
+            "--platform",
+            localPlat,
+            "--binary",
+            localBin,
+            "--out-dir",
+            PACKAGES_DIR,
+          ],
+          { cwd: ROOT, stdio: "inherit" },
+        );
+        const safeVer = String(manifest.version).replace(/[^A-Za-z0-9._-]/g, "_");
+        const metaFile = path.join(PACKAGES_DIR, `${dirName}-${safeVer}-${localPlat}.meta.json`);
+        const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+        fs.rmSync(metaFile, { force: true });
+        if (seenIds.has(manifest.id)) throw new Error(`Duplicate plugin id: ${manifest.id}`);
+        seenIds.add(manifest.id);
+        marketplacePlugins.push({
+          id: manifest.id,
+          name: manifest.name,
+          version: manifest.version,
+          tier: manifest.tier,
+          author: manifest.author || "Vexel Official",
+          description: manifest.description || "",
+          capabilities: manifest.capabilities || [],
+          downloadUrl: `${baseUrl}/packages/${meta.fileName}`,
+          sha256: meta.sha256,
+          platformDownloads: {
+            [localPlat]: {
+              downloadUrl: `${baseUrl}/packages/${meta.fileName}`,
+              sha256: meta.sha256,
+            },
+          },
+          tags: Array.isArray(manifest.tags) ? manifest.tags : ["Tier 2 Sidecar"],
+        });
+        continue;
+      }
+
+      console.log(
+        `[skip-native] plugins/${dirName} (${manifest.id}): no compiled binary in sidecars/target/release/${binBase} and no --native-manifests provided`,
+      );
+      continue;
+    }
 
     const buildScript = path.join(dirPath, "build.mjs");
     if (fs.existsSync(buildScript)) {
@@ -265,6 +408,7 @@ if (fs.existsSync(extFile)) {
       capabilities: item.capabilities || [],
       downloadUrl: item.downloadUrl,
       sha256: item.sha256 || null,
+      ...(item.platformDownloads ? { platformDownloads: item.platformDownloads } : {}),
       tags: Array.isArray(item.tags) ? item.tags : [],
     });
   }
@@ -288,13 +432,18 @@ const pluginCards =
   marketplacePlugins.length === 0
     ? `<div class="empty">当前尚未发布可热安装的 <code>.vpkg</code> 外部插件。将插件目录放入 <code>plugins/</code> 或登记到 <code>external-plugins.json</code> 后推送到 <code>main</code>，即可自动构建并发布到此源。</div>`
     : marketplacePlugins
-        .map(
-          (p) => `<div class="card">
+        .map((p) => {
+          const platLinks = p.platformDownloads
+            ? Object.entries(p.platformDownloads)
+                .map(([plat, info]) => `<a href="${escapeHtml(info.downloadUrl)}">${escapeHtml(plat)}</a>`)
+                .join(" · ")
+            : `<a href="${escapeHtml(p.downloadUrl)}">下载 .vpkg</a>`;
+          return `<div class="card">
   <div class="row"><strong>${escapeHtml(p.name)}</strong><span class="mono">v${escapeHtml(p.version)} · ${escapeHtml(p.id)}</span></div>
   <p>${escapeHtml(p.description)}</p>
-  <div class="row meta"><span class="mono">${escapeHtml(p.tier)}</span><a href="${escapeHtml(p.downloadUrl)}">下载 .vpkg</a></div>
-</div>`,
-        )
+  <div class="row meta"><span class="mono">${escapeHtml(p.tier)}</span><span class="mono">${platLinks}</span></div>
+</div>`;
+        })
         .join("\n");
 
 const sourceCards = (catalog.sourceOnlyPlugins || [])

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -16,15 +16,78 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+env:
+  SIDECAR_RELEASE_TAG: sidecars-v2.1.0
+
 jobs:
+  build-native-sidecars:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows-x86_64
+            ext: ".exe"
+          - os: macos-latest
+            platform: macos-aarch64
+            ext: ""
+          - os: ubuntu-latest
+            platform: linux-x86_64
+            ext: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install Node build dependencies
+        run: npm ci
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust sidecar builds
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: sidecars
+
+      - name: Build release native sidecars (OCR + Review)
+        run: cargo build --release --manifest-path sidecars/Cargo.toml
+
+      - name: Pack native .vpkg packages (${{ matrix.platform }})
+        shell: bash
+        run: |
+          node scripts/pack-native-plugin.mjs \
+            --plugin tools-ocr \
+            --platform "${{ matrix.platform }}" \
+            --binary "sidecars/target/release/vexel-ocr-sidecar${{ matrix.ext }}" \
+            --out-dir dist-native
+          node scripts/pack-native-plugin.mjs \
+            --plugin workflow-review \
+            --platform "${{ matrix.platform }}" \
+            --binary "sidecars/target/release/vexel-review-sidecar${{ matrix.ext }}" \
+            --out-dir dist-native
+
+      - name: Upload native sidecar artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: native-${{ matrix.platform }}
+          path: dist-native/*
+
   build:
+    needs: build-native-sidecars
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "22"
           cache: "npm"
@@ -32,11 +95,33 @@ jobs:
       - name: Install build dependencies
         run: npm ci
 
+      - name: Download compiled native sidecar artifacts
+        uses: actions/download-artifact@v5
+        with:
+          pattern: native-*
+          path: dist-native
+          merge-multiple: true
+
+      - name: Publish native sidecar .vpkg files to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$SIDECAR_RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$SIDECAR_RELEASE_TAG" dist-native/*.vpkg --clobber
+          else
+            gh release create "$SIDECAR_RELEASE_TAG" dist-native/*.vpkg \
+              --title "Vexel Native Sidecars ($SIDECAR_RELEASE_TAG)" \
+              --notes "Prebuilt cross-platform Rust Sidecar .vpkg packages (vexel.tools.ocr & vexel.workflow.review)."
+          fi
+
       - name: Build .vpkg packages and marketplace-index.json
-        run: node scripts/build-marketplace.mjs
+        run: |
+          node scripts/build-marketplace.mjs \
+            --native-manifests dist-native \
+            --release-base-url "https://github.com/${{ github.repository }}/releases/download/${SIDECAR_RELEASE_TAG}"
 
       - name: Upload GitHub Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: dist
 

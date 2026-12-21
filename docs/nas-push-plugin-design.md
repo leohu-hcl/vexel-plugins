@@ -116,8 +116,8 @@ flowchart TB
    - 在 `VexelRuntime` 结构体对称暴露 `pub nas_push: Arc<NasPushEngine>`；
    - 初始化 `NasPushEngine::open(data_dir.join("nas-push"))` 并注册到 `routes` 与 `services.register_storage_contributor(...)`；
    - **安全隔离虚拟媒体解析**：**不修改通用的 `RuntimeContext::resolve_asset_path`**（确保 `asset.exportFile`、`ocr.recognize`、`agent.runSingle` 等路由权限边界零扩张），改为**仅在 `crates/vexel-runtime/src/plugins/media.rs` 的 `media.pixelDiff` 动作中**通过专用辅助函数解析 `workspace_id == "__media"`（且校验 `ephemeral` 白名单前缀）；
-   - **修复 `remove_workspace` 吞错缺陷**：在 [crates/vexel-runtime/src/lib.rs](file:///d:/_work/github/file-storage/crates/vexel-runtime/src/lib.rs#L405-L417) 中采用两阶段删除——先对全部 `storage_contributors` 调用 `prepare_workspace_removal(workspace_id)?`（任一失败则立刻返回错误、零数据删除），通过后再依次传播 `on_workspace_removed(workspace_id)?` 并移除工作区配置；
-   - **修复 `data_dir` 迁移无停写屏障与吞错缺陷**：将 [crates/vexel-runtime/src/lib.rs](file:///d:/_work/github/file-storage/crates/vexel-runtime/src/lib.rs#L419-L424) 的 `checkpoint_all_wals(&self)` 改为返回 `Result<(), String>`（传播 `kv` 与所有 contributor 的 checkpoint 错误）；在 [crates/vexel-runtime/src/storage.rs](file:///d:/_work/github/file-storage/crates/vexel-runtime/src/storage.rs#L253-L269) 的 `set_data_dir` 中通过 RAII 守卫先调用全部 contributor 的 `begin_data_dir_migration()?` 冻结写入，再执行 `self.checkpoint_all_wals()?` 和 `copy_data_dir_safe(...)`，失败立即中止并保留原目录继续工作；
+   - **修复 `remove_workspace` 吞错缺陷**：在 [crates/vexel-runtime/src/lib.rs](https://github.com/leohu-hcl/vexel/blob/main/crates/vexel-runtime/src/lib.rs#L405-L417) 中采用两阶段删除——先对全部 `storage_contributors` 调用 `prepare_workspace_removal(workspace_id)?`（任一失败则立刻返回错误、零数据删除），通过后再依次传播 `on_workspace_removed(workspace_id)?` 并移除工作区配置；
+   - **修复 `data_dir` 迁移无停写屏障与吞错缺陷**：将 [crates/vexel-runtime/src/lib.rs](https://github.com/leohu-hcl/vexel/blob/main/crates/vexel-runtime/src/lib.rs#L419-L424) 的 `checkpoint_all_wals(&self)` 改为返回 `Result<(), String>`（传播 `kv` 与所有 contributor 的 checkpoint 错误）；在 [crates/vexel-runtime/src/storage.rs](https://github.com/leohu-hcl/vexel/blob/main/crates/vexel-runtime/src/storage.rs#L253-L269) 的 `set_data_dir` 中通过 RAII 守卫先调用全部 contributor 的 `begin_data_dir_migration()?` 冻结写入，再执行 `self.checkpoint_all_wals()?` 和 `copy_data_dir_safe(...)`，失败立即中止并保留原目录继续工作；
    - 同步更新 `crates/vexel-runtime/src/lib.rs` 单测 `builtin_manifests_load_from_single_source_of_truth` 中的内置清单数量断言（`10 → 11`）。
 6. `apps/desktop/src/builtins/m1Plugins.tsx`、`apps/desktop/package.json` 与 **`apps/desktop/vite.config.ts`**：注册 `vexel.workflow.nas-push` 清单与前端模块加载器，并在 `vite.config.ts` 的 `optimizeDeps.exclude` 补入 `"@vexel/plugin-workflow-nas-push"`（避免 `npm run v2:dev` 预打包缓存异常与模块双实例）。
 7. `apps/desktop/src/runtime/hostApi.ts`：在浏览器预览模式（`npm run v2:dev`）的 `dispatch` mock 中补充 `if (namespace === "nasPush")` 分支，并对称调用 `mockRequireEnabled("vexel.workflow.nas-push")`、`mockCheckCap(...)` 与写路由 Owner-Only 校验，防止非 Tauri 预览报错。
@@ -143,7 +143,7 @@ Windows 本地与 Linux/SMB NAS 之间常存在秒级甚至分钟级时钟漂移
    - **单文件/子集预检快路径（`relPaths?: string[]`）**：当传入非空 `relPaths`（如画廊右键「推送此文件到 NAS」）时，**严禁全目录 `WalkDir` 扫描整个 SMB 共享**，而是直接对目标相对路径逐个 `stat`，并仅对其 NAS 父目录做单层 `read_dir` 执行大小写查重；若请求的 `relPath` 不在当前 `subpathFilter` 作用域内或命中 `ignoreGlobs`，必须返回明确提示错误/原因（而非静默返回空清单）。
 2. **符号链接与目录联接点（Symlink / Windows Junction）**：本地与远端扫描统一使用 `WalkDir::new(...).follow_links(false)`，在 `is_file()` / `is_dir()` 判定前统一通过 **`entry.file_type().is_symlink()`** 识别符号链接与 NTFS 目录联接点并一律跳过（不读取、不推送、不跟随目录），在 `PushPlanResult.skippedSymlinkCount` 中上报计数，杜绝逃逸根目录；**严禁裸检 Windows `FILE_ATTRIBUTE_REPARSE_POINT`**（避免误伤 OneDrive 等云盘同步目录中的占位文件）。
 3. **默认忽略规则与目录早剪枝（`default_nas_push_ignore_globs`）**：
-   - 当配置中 `ignore_globs_json` 为空数组 `[]` 时，以 L0 `vexel_kernel::default_snapshot_ignore_globs()`（含 `.git`/`.svn`/`node_modules` 及 `.tmp`/`.part`/`.crdownload`/`Thumbs.db`/`.DS_Store`/`desktop.ini`/`~$*` 等系统与临时杂项文件）为基础，补充与本地画廊 [vexel-plugin-local/src/lib.rs](file:///d:/_work/github/file-storage/crates/vexel-plugin-local/src/lib.rs#L44-L53) 共享的 IDE/工具目录规则（`**/.vscode/**`、`**/.idea/**`、`**/.hg/**`、`**/__pycache__/**`）。
+   - 当配置中 `ignore_globs_json` 为空数组 `[]` 时，以 L0 `vexel_kernel::default_snapshot_ignore_globs()`（含 `.git`/`.svn`/`node_modules` 及 `.tmp`/`.part`/`.crdownload`/`Thumbs.db`/`.DS_Store`/`desktop.ini`/`~$*` 等系统与临时杂项文件）为基础，补充与本地画廊 [vexel-plugin-local/src/lib.rs](https://github.com/leohu-hcl/vexel/blob/main/crates/vexel-plugin-local/src/lib.rs#L44-L53) 共享的 IDE/工具目录规则（`**/.vscode/**`、`**/.idea/**`、`**/.hg/**`、`**/__pycache__/**`）。
    - **与画廊扫描的刻意差异说明**：本地画廊 `scan_local_folder` 仅跳过硬编码目录列表 `SKIP_DIRS`（含 `target/`），仍显示普通临时文件；而 NAS 推送额外默认忽略临时/系统杂项文件以防污染团队共享库，且默认不忽略 `target/`（避免误跳美术目录名）与 Unity `**/*.meta`（美术向共享库交付时常需连带同步，按需由团队显式添加到自定义 `ignoreGlobs`）。
    - **目录早剪枝与大小写**：因 `globset` 中 `**/.git/**`、`**/node_modules/**` 不会直接匹配目录名 `.git` / `node_modules` 本身，扫描目录项 `rel_dir` 时必须判断 `ignore_set.is_match(rel_dir) || ignore_set.is_match(format!("{rel_dir}/__probe__"))`，命中立即调用 `walker.skip_current_dir()` 避免遍历海量忽略子树；在 Windows 端构建 `GlobBuilder` 时开启 `case_insensitive(true)`（防止漏掉 `Thumbs.DB` / `DESKTOP.INI` / `*.TMP`）。
 4. **Windows / SMB 大小写不敏感碰撞防静默覆盖（Unicode 逐段比对 + 目录差异阻断 + 文件名两步对齐）**：
@@ -173,7 +173,7 @@ Windows 本地与 Linux/SMB NAS 之间常存在秒级甚至分钟级时钟漂移
 
 > **扫描性能模式（快速元数据候选 vs `strictHash` 严格全量哈希）与提交期内容硬约束**：
 > - **核心原则**：`size + mtime` 匹配仅为 **Dry-Run 交互加速的候选快路径（`hashMode: "fast_metadata"`）**，因文件可在保持相同体积与时间戳（或受 SMB 1–2s 时间精度影响）的情况下发生内容篡改，**绝不能将元数据快判作为安全覆盖提交的唯一依据**。
-> 1. **`strictHash: true`（严格全量内容模式）**：对所有双端均存在的文件强制跳过 `size + mtime` 快判，逐一执行流式 SHA-256（256 KB 缓冲）与三方基线比对（对标 [SnapshotService::preview_changes](file:///d:/_work/github/file-storage/crates/vexel-kernel/src/services.rs#L84-L89) 的 `force_strict` 机制），彻底消除同大小同时间戳漏判；在预检栏提供「严格全量校验」一键入口，并在 `PushPlanResult.hashMode` 中明确返回本次扫描口径。
+> 1. **`strictHash: true`（严格全量内容模式）**：对所有双端均存在的文件强制跳过 `size + mtime` 快判，逐一执行流式 SHA-256（256 KB 缓冲）与三方基线比对（对标 [SnapshotService::preview_changes](https://github.com/leohu-hcl/vexel/blob/main/crates/vexel-kernel/src/services.rs#L84-L89) 的 `force_strict` 机制），彻底消除同大小同时间戳漏判；在预检栏提供「严格全量校验」一键入口，并在 `PushPlanResult.hashMode` 中明确返回本次扫描口径。
 > 2. **`strictHash: false`（默认快速预检模式，面向大目录免全量读 SMB）**：
 >    - 若存在 `Base` 且无大小写错位，先做双端元数据候选快判：
 >      - `local_fast_unchanged = (local_size == base.local_size && local_mtime_ms == base.local_mtime_ms)`
@@ -282,7 +282,7 @@ sequenceDiagram
    - **执行期防检查后替换（Check-then-Use 防护）**：除 `saveTarget` 时校验外，**每次 `executePush` 开始与单文件创建目录/写备份/写 `.vexel.tmp`/重命名前均重新核验边界**：从 `target_root`（以及 `backup_root`）起**逐路径组件**检查 `fs::symlink_metadata`，禁止任何中间目录或目标文件为符号链接或 NTFS Junction；创建缺失子目录时改为逐段 `create_dir` + `symlink_metadata` 校验，禁止盲调 `create_dir_all` 穿透中途被替换的链接目录。
    - 相对目标路径拼接前一律通过 `vexel_kernel::sanitize_rel_subpath` 清洗，禁止 `..` 与绝对路径注入。
 3. **自定义本地备份目录校验（`validate_backup_dir`）与工作区目录名安全清洗**：
-   - **工作区 ID 安全映射（防路径遍历）**：核查 [workspace.rs](file:///d:/_work/github/file-storage/crates/vexel-kernel/src/workspace.rs#L67-L82) 可知 `WorkspaceStore::upsert` 仅校验 `id` 非空，外部注册的 `workspace_id` 可能含 `/`、`\` 或 `..`。因此默认备份目录**严禁直接拼接原始 `workspace_id`**，一律通过确定性函数 `safe_workspace_dir_name(workspace_id)` 映射为 `<sanitized_ascii_prefix_max32>_<sha256(workspace_id)[..12]>`（仅允许 `[A-Za-z0-9_-]`，无碰撞且数学上杜绝路径逃逸），删除和统计前同步校验最终路径严格位于 `<backups_root>` 之内。
+   - **工作区 ID 安全映射（防路径遍历）**：核查 [workspace.rs](https://github.com/leohu-hcl/vexel/blob/main/crates/vexel-kernel/src/workspace.rs#L67-L82) 可知 `WorkspaceStore::upsert` 仅校验 `id` 非空，外部注册的 `workspace_id` 可能含 `/`、`\` 或 `..`。因此默认备份目录**严禁直接拼接原始 `workspace_id`**，一律通过确定性函数 `safe_workspace_dir_name(workspace_id)` 映射为 `<sanitized_ascii_prefix_max32>_<sha256(workspace_id)[..12]>`（仅允许 `[A-Za-z0-9_-]`，无碰撞且数学上杜绝路径逃逸），删除和统计前同步校验最终路径严格位于 `<backups_root>` 之内。
    - `customBackupDir` 为空时走默认 `<data_dir>/nas-push/backups`；
    - 非空时执行与 `validate_target_root` 相同的前置词法清洗、祖先 `canonicalize` 及执行期逐组件 `symlink_metadata` 校验，**强制禁止**：
      - 相对路径、盘符根目录（如 `C:\`、`D:\`）或含 `..` 路径；
@@ -339,7 +339,7 @@ sequenceDiagram
    - 构造 `left: AssetEntry`（远端 NAS 图像）与 `right: AssetEntry`（本地工作区文件）返回给前端。
 3. **专用隔离解析（不污染 `RuntimeContext::resolve_asset_path`）**：
    - **禁止**在通用的 `RuntimeContext::resolve_asset_path` 中放行 `"__media"`（否则 `asset.exportFile`、`ocr.recognize` 等普通工作区路由都会隐式获得虚拟媒体空间权限）；
-   - 改为**仅在 [crates/vexel-runtime/src/plugins/media.rs](file:///d:/_work/github/file-storage/crates/vexel-runtime/src/plugins/media.rs#L72-L101) 的 `media.pixelDiff` 动作中**使用专用解析辅助函数：
+   - 改为**仅在 [crates/vexel-runtime/src/plugins/media.rs](https://github.com/leohu-hcl/vexel/blob/main/crates/vexel-runtime/src/plugins/media.rs#L72-L101) 的 `media.pixelDiff` 动作中**使用专用解析辅助函数：
      ```rust
      fn resolve_pixel_diff_side(
          ctx: &RuntimeContext,
@@ -499,7 +499,7 @@ CREATE INDEX IF NOT EXISTS idx_nas_push_journal_ws_target
 
 ### 5.3 `StorageContributor`、迁移停写屏障与工作区删除一致性
 
-`NasPushEngine` 实现 `vexel_kernel::StorageContributor`（参考 [ReviewEngine](file:///d:/_work/github/file-storage/crates/vexel-plugin-review/src/lib.rs#L753-L787) 与 [SnapshotEngine](file:///d:/_work/github/file-storage/crates/vexel-plugin-snapshot/src/lib.rs#L2066-L2189)）：
+`NasPushEngine` 实现 `vexel_kernel::StorageContributor`（参考 [ReviewEngine](https://github.com/leohu-hcl/vexel/blob/main/crates/vexel-plugin-review/src/lib.rs#L753-L787) 与 [SnapshotEngine](https://github.com/leohu-hcl/vexel/blob/main/crates/vexel-plugin-snapshot/src/lib.rs#L2066-L2189)）：
 - `contributor_id()` → `"nas-push-backups"`
 - `plugin_id()` → `"vexel.workflow.nas-push"`
 - `checkpoint_wal()` → 执行 `PRAGMA wal_checkpoint(TRUNCATE)` 并**检查返回的 `(busy, log, checkpointed)` 状态**（若 `busy != 0` 则返回错误而非静默吞错）。
@@ -507,14 +507,14 @@ CREATE INDEX IF NOT EXISTS idx_nas_push_journal_ws_target
   - `begin_data_dir_migration()` 通过 `BEGIN IMMEDIATE` 在 `nas_push_leases` 中检查是否存在未过期的活跃推送/清理租约；若存在则直接拒绝迁移（提示等待完成或取消），否则原子写入 `"global:migrate"` 租约并置位进程内停写标志，阻塞一切新写入；
   - `VexelRuntime::set_data_dir` 按序执行：`begin_data_dir_migration()?`（RAII 守卫负责 `end_data_dir_migration`）→ `checkpoint_all_wals()?`（传播错误，任一失败立即中止并保持原目录不变）→ `copy_data_dir_safe(...)` → 写入 bootstrap 配置。
 - `inspect_storage()`：
-  - **严格遵守「停用即消失」**：`metrics` 必须返回空数组 `Vec::new()`（因 [StorageSettingsModal.tsx](file:///d:/_work/github/file-storage/apps/desktop/src/shell/StorageSettingsModal.tsx#L401-L445) 会无视插件启停渲染 `metrics` 卡片）；
+  - **严格遵守「停用即消失」**：`metrics` 必须返回空数组 `Vec::new()`（因 [StorageSettingsModal.tsx](https://github.com/leohu-hcl/vexel/blob/main/apps/desktop/src/shell/StorageSettingsModal.tsx#L401-L445) 会无视插件启停渲染 `metrics` 卡片）；
   - 将 `<data_dir>/nas-push/nas_push.db` 体积上报至 `db_bytes`（确保 `StorageInfo.dbBytes` 与 `totalDataBytes` 统计完整）；
   - 扫描默认本地备份目录 `<data_dir>/nas-push/backups/`，统计 `default_backup_runs`、`default_backup_files`、`default_backup_bytes` 计入 `disk_bytes`（跟随 `data_dir` 空间汇总与迁移）；
   - 仅对 `nas_push_runs` 中 `backup_scope = 'custom'` 登记的外部批次目录，单独在 `details.customBackupRuns / customBackupBytes` 中汇总展示（**不计入 `data_dir` 的 `disk_bytes` / `total_data_bytes`**，因 `backup_scope = 'default'` 存相对路径，迁移后绝不会与 `default` 重复计数；UI 同步注明外部自定义备份不随 `data_dir` 自动迁移）；
   - 若 `default_backup_bytes > 0`，上报 `label: "已停用 NAS 推送插件的本地备份数据"`、`has_residual_data: true`、`residual_bytes: default_backup_bytes`、`residual_summary`（如 `"N 个备份批次 · M 个文件"`）、`residual_detail` 与 `residual_actions: [{ id: "clear_all_backups", label: "清理全部默认 NAS 推送备份", danger: true, confirm_title: ..., confirm_description: ... }]`；
   - 当插件启用时，前端注册 `SettingsSection` 并声明 `handles: ["nas-push-backups"]` 接管展示（支持「清理 30 天前备份」与「清空全部受控备份」）；当插件停用时，宿主设置弹窗自动按遗留数据规则展示一行默认折叠的轻量回收提示。
 - `run_storage_action(action, _payload)`：
-  - 支持 `"clear_all_backups"`（供插件停用后宿主弹窗通过 `host_run_storage_action` 触发残留回收），跳过 `nas_push_leases` 中未过期活跃批次，清理所有默认受控备份批次并同步置空对应 DB 引用，按 [StorageSettingsModal.tsx](file:///d:/_work/github/file-storage/apps/desktop/src/shell/StorageSettingsModal.tsx#L190-L204) 契约返回 `{ "message": "...", "tone": "success" | "info", "report": { ... } }`。
+  - 支持 `"clear_all_backups"`（供插件停用后宿主弹窗通过 `host_run_storage_action` 触发残留回收），跳过 `nas_push_leases` 中未过期活跃批次，清理所有默认受控备份批次并同步置空对应 DB 引用，按 [StorageSettingsModal.tsx](https://github.com/leohu-hcl/vexel/blob/main/apps/desktop/src/shell/StorageSettingsModal.tsx#L190-L204) 契约返回 `{ "message": "...", "tone": "success" | "info", "report": { ... } }`。
 - **`prepare_workspace_removal(workspace_id)` + `on_workspace_removed(workspace_id)`（两阶段阻断，策略冻结）**：
   - `VexelRuntime::remove_workspace` 先对所有 contributor 调用 `prepare_workspace_removal(workspace_id)?`：`NasPushEngine` 在此阶段先触发本进程该工作区取消令牌并短暂等待（如 ≤ 2s），再通过 `nas_push_leases` 尝试独占 `"ws:<workspace_id>"` 租约；**若推送仍无法在窗口内中止或被其他进程（如 CLI）持有活跃租约，立即返回错误阻断整个删除流程，保证其他 contributor 数据与工作区配置完好无损**；
   - 预检全部通过后，再调用 `on_workspace_removed(workspace_id)?`（传播错误）：删除该工作区的 `nas_push_targets`、`nas_push_baseline`、`nas_push_runs`、`nas_push_journal` 与明细记录，并**同步删除 `<data_dir>/nas-push/backups/<safe_ws_dir>/` 下的历史备份**（经安全路径校验确认位于 `backups/` 内部；外部 `customBackupDir` 仅删 DB 记录，不擅自删外部目录文件），全部完成后才移除工作区并释放租约。
@@ -545,7 +545,7 @@ CREATE INDEX IF NOT EXISTS idx_nas_push_journal_ws_target
 }
 ```
 
-> 说明：① `nas_push.db` 由 Rust Tier 0 引擎直接通过 `rusqlite` 持久化，不经 `kv.*` 原语（`storage:plugin-kv` 仅用于 [dispatcher.rs](file:///d:/_work/github/file-storage/crates/vexel-primitives/src/dispatcher.rs#L120-L148) 的 `kv.*` 原语隔离），因此 V1 清单按最小权限原则**不声明无用的 `storage:plugin-kv`**，改由后端 **Owner-Only 调用者校验 + `fs:workspace-write`** 保护 `nas_push.db` 与 NAS 写操作；② 因插件需在左侧主导航（`order: 40`）和本地画廊顶栏常驻提供入口，V1 采用 `["onStartup"]`，但 `activate(ctx)` 仅做轻量扩展点注册，**启动时不触发任何磁盘扫描或网络探活**，冷启动耗时 < 1 ms。
+> 说明：① `nas_push.db` 由 Rust Tier 0 引擎直接通过 `rusqlite` 持久化，不经 `kv.*` 原语（`storage:plugin-kv` 仅用于 [dispatcher.rs](https://github.com/leohu-hcl/vexel/blob/main/crates/vexel-primitives/src/dispatcher.rs#L120-L148) 的 `kv.*` 原语隔离），因此 V1 清单按最小权限原则**不声明无用的 `storage:plugin-kv`**，改由后端 **Owner-Only 调用者校验 + `fs:workspace-write`** 保护 `nas_push.db` 与 NAS 写操作；② 因插件需在左侧主导航（`order: 40`）和本地画廊顶栏常驻提供入口，V1 采用 `["onStartup"]`，但 `activate(ctx)` 仅做轻量扩展点注册，**启动时不触发任何磁盘扫描或网络探活**，冷启动耗时 < 1 ms。
 
 ### 6.2 后端路由表（Namespace：`nasPush`）与调用者边界
 
@@ -841,7 +841,7 @@ export interface NasPushProgressEvent {
 
 ### 7.1 SDK 扩展点与跨视图传参设计（`plugins/workflow-nas-push/src/index.tsx` + `pendingRequest.ts`）
 
-> **宿主行为约束说明**：核查 [pluginLoader.ts](file:///d:/_work/github/file-storage/apps/desktop/src/runtime/pluginLoader.ts#L238-L253)、[App.tsx](file:///d:/_work/github/file-storage/apps/desktop/src/App.tsx#L101-L103) 与 [main.tsx](file:///d:/_work/github/file-storage/apps/desktop/src/main.tsx#L6-L9) 可知：① `activityRail.handlesIntents` 只调用 `focusView` 并丢弃 `payload`；② 视图在首次访问前尚未挂载，纯 `ctx.host.events.emit` 会丢失首次冷跳转事件；③ 开发环境启用了 React `<StrictMode>`（首次挂载触发 `mount → cleanup → remount`），若 `useEffect` 直接弹出清空队列会在二次挂载时丢请求。因此采用 **`registerIntent` + 带单调 `requestId` 的幂等 `peek / ack` 队列（`pendingRequest.ts`）** 保证冷/热跳转与 StrictMode 100% 可靠：
+> **宿主行为约束说明**：核查 [pluginLoader.ts](https://github.com/leohu-hcl/vexel/blob/main/apps/desktop/src/runtime/pluginLoader.ts#L238-L253)、[App.tsx](https://github.com/leohu-hcl/vexel/blob/main/apps/desktop/src/App.tsx#L101-L103) 与 [main.tsx](https://github.com/leohu-hcl/vexel/blob/main/apps/desktop/src/main.tsx#L6-L9) 可知：① `activityRail.handlesIntents` 只调用 `focusView` 并丢弃 `payload`；② 视图在首次访问前尚未挂载，纯 `ctx.host.events.emit` 会丢失首次冷跳转事件；③ 开发环境启用了 React `<StrictMode>`（首次挂载触发 `mount → cleanup → remount`），若 `useEffect` 直接弹出清空队列会在二次挂载时丢请求。因此采用 **`registerIntent` + 带单调 `requestId` 的幂等 `peek / ack` 队列（`pendingRequest.ts`）** 保证冷/热跳转与 StrictMode 100% 可靠：
 
 1. **`ctx.registerActivityRail`**：
    - `id: "nas-push"`，`title: "NAS 推送"`，`shortLabel: "推送"`，`order: 40`
