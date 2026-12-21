@@ -1,0 +1,15 @@
+{
+  "name": "Vexel 插件源（leohu-hcl）",
+  "baseUrl": "https://leohu-hcl.github.io/vexel-plugins",
+  "description": "面向 Vexel 桌面端的官方/个人 .vpkg 插件静态索引源，由 GitHub Actions 自动打包并发布到 GitHub Pages。",
+  "sourceOnlyPlugins": [
+    {
+      "id": "vexel.workflow.nas-push",
+      "name": "本地资产推送到 NAS",
+      "version": "2.0.0",
+      "tier": "built_in",
+      "repoUrl": "https://github.com/leohu-hcl/vexel-plugin-nas-push",
+      "description": "Tier 0 官方内置插件源码（需合入 file-storage 主仓库编译，不支持从 .vpkg 市场热装）。"
+    }
+  ]
+}
