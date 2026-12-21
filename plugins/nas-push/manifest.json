@@ -1,11 +1,11 @@
 {
   "id": "com.leohu.nas-push",
   "name": "本地资产推送到 NAS",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "apiVersion": "1.0",
   "tier": "external_bridge",
   "author": "leohu-hcl",
-  "description": "通过独立 JSON-RPC 2.0 Sidecar 实现本地工作区向 NAS/SMB 安全推送：可写探活、三方基线冲突与远端领先检测、4 模式视觉 Diff、覆盖前本地备份与原子写防半图。",
+  "description": "多规则主从工作台 + 独立 JSON-RPC 2.0 Sidecar：支持多条「本地目录 → NAS/SMB」安全推送规则（含 1 本地推多目标/多子目录）、可写探活、三方基线冲突与远端领先检测、4 模式视觉 Diff、覆盖前本地备份与原子写防半图。",
   "frontend": {
     "entry": "frontend/index.mjs"
   },

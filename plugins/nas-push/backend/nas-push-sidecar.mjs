@@ -14,8 +14,9 @@ const BACKUP_MARKER_FILE = ".vexel-backup-run.json";
 
 const STREAM_BUF_SIZE = 256 * 1024;
 const LOCK_TTL_MS = 30_000;
-const MAX_COMPARE_FILES = 48;
+const MAX_COMPARE_FILES = 64;
 const MAX_WINDOWS_BACKUP_ROOT_CHARS = 200;
+const PLUGIN_VERSION = "2.1.0";
 const IS_WIN = process.platform === "win32";
 const OWNER_ID = `${process.pid}:${crypto.randomUUID()}`;
 
@@ -102,6 +103,20 @@ function targetRootKey(raw) {
   const clean = displayCleanPath(normalizeOsPath(raw));
   if (IS_WIN) return clean.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
   return clean.replace(/\/+$/, "");
+}
+
+function extractFolderBaseName(raw) {
+  const clean = displayCleanPath(raw).trim().replace(/[\\/]+$/, "");
+  if (!clean) return "";
+  const parts = clean.split(/[\\/]+/).filter(Boolean);
+  return parts[parts.length - 1] || clean;
+}
+
+function defaultRuleName(localRoot, targetRoot, subpathFilter) {
+  const l = extractFolderBaseName(localRoot) || "本地目录";
+  const t = extractFolderBaseName(targetRoot) || "NAS";
+  const base = l === t ? l : `${l} → ${t}`;
+  return subpathFilter ? `${base} (${subpathFilter})` : base;
 }
 
 function sanitizeRelSubpath(rel) {
@@ -320,6 +335,20 @@ function createDirAllSafe(root, dir) {
   }
 }
 
+function validateLocalRoot(raw) {
+  const clean = lexicalValidateAbsPath(raw, true, "本地源目录");
+  const norm = normalizeOsPath(clean);
+  verifyNoSymlinkComponents(norm);
+  const st = lstatOrNull(norm);
+  if (!st) throw new Error(`本地源目录不存在: ${clean}`);
+  if (st.isSymbolicLink()) throw new Error("本地源目录是符号链接或目录联接点，已拒绝");
+  if (!st.isDirectory()) throw new Error(`本地源路径不是目录: ${clean}`);
+  if (pathsOverlap(norm, DATA_DIR)) {
+    throw new Error("本地源目录不能与插件本地数据目录相同或互相嵌套");
+  }
+  return { clean, norm };
+}
+
 function validateTargetRoot(raw, wsRoot) {
   const clean = lexicalValidateAbsPath(raw, false, "目标 NAS 目录");
   const norm = normalizeOsPath(clean);
@@ -510,6 +539,8 @@ function isReadOnlyStat(st) {
 
 function emptyState() {
   return {
+    schemaVersion: 2,
+    rules: [],
     targets: {},
     baselines: {},
     runs: [],
@@ -566,6 +597,8 @@ function loadState() {
   try {
     const parsed = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
     return {
+      schemaVersion: Number(parsed.schemaVersion || 1),
+      rules: Array.isArray(parsed.rules) ? parsed.rules : [],
       targets: parsed.targets || {},
       baselines: parsed.baselines || {},
       runs: Array.isArray(parsed.runs) ? parsed.runs : [],
@@ -605,12 +638,154 @@ function readState() {
   return loadState();
 }
 
-function baselineBucketKey(wsId, tkey) {
-  return `${wsId}::${tkey}`;
+function baselineBucketKey(scopeId, tkey) {
+  return `${scopeId}::${tkey}`;
 }
 
 function journalKey(runId, relPath) {
   return `${runId}::${relPath}`;
+}
+
+function migrateLegacyTargetsInState(st, workspacesHint) {
+  const wsMap = new Map();
+  if (Array.isArray(workspacesHint)) {
+    for (const w of workspacesHint) {
+      if (w && w.id) wsMap.set(String(w.id), w);
+    }
+  }
+  let changed = false;
+  if (!Array.isArray(st.rules)) {
+    st.rules = [];
+    changed = true;
+  }
+
+  for (const [wsId, t] of Object.entries(st.targets || {})) {
+    if (!t || !t.targetRoot) {
+      delete st.targets[wsId];
+      changed = true;
+      continue;
+    }
+    const ruleId = `rule_${wsId}`;
+    const ws = wsMap.get(wsId);
+    const prevRun = (st.runs || []).find((r) => r.workspaceId === wsId);
+    const localRoot = ws?.rootPath ? displayCleanPath(ws.rootPath) : "";
+    const localLabel = ws?.name || extractFolderBaseName(localRoot) || prevRun?.workspaceName || wsId;
+    const targetLabel = extractFolderBaseName(t.targetRoot) || "NAS";
+    const subpath = t.subpathFilter || "";
+    const baseName = localLabel === targetLabel ? localLabel : `${localLabel} → ${targetLabel}`;
+    const ruleName = subpath ? `${baseName} (${subpath})` : baseName;
+
+    if (!st.rules.some((r) => r.id === ruleId)) {
+      st.rules.push({
+        id: ruleId,
+        name: ruleName,
+        workspaceId: wsId,
+        localRoot,
+        targetRoot: t.targetRoot,
+        subpathFilter: subpath,
+        backupBeforeOverwrite: t.backupBeforeOverwrite !== false,
+        customBackupDir: t.customBackupDir || "",
+        ignoreGlobs: Array.isArray(t.ignoreGlobs) ? t.ignoreGlobs : [],
+        createdMs: t.updatedMs || Date.now(),
+        updatedMs: t.updatedMs || Date.now(),
+      });
+    }
+
+    const legacyPrefix = `${wsId}::`;
+    for (const k of Object.keys(st.baselines || {})) {
+      if (k.startsWith(legacyPrefix)) {
+        const suffix = k.slice(legacyPrefix.length);
+        const nextKey = baselineBucketKey(ruleId, suffix);
+        st.baselines[nextKey] = { ...(st.baselines[nextKey] || {}), ...(st.baselines[k] || {}) };
+        delete st.baselines[k];
+      }
+    }
+
+    for (const run of st.runs || []) {
+      if (!run.ruleId && run.workspaceId === wsId) {
+        run.ruleId = ruleId;
+        if (!run.ruleName) run.ruleName = ruleName;
+        if (!run.localRoot && localRoot) run.localRoot = localRoot;
+      }
+    }
+
+    for (const j of Object.values(st.journal || {})) {
+      if (!j.ruleId && j.workspaceId === wsId) {
+        j.ruleId = ruleId;
+      }
+    }
+
+    delete st.targets[wsId];
+    changed = true;
+  }
+
+  for (const rule of st.rules) {
+    if (!rule.localRoot && rule.workspaceId && wsMap.has(rule.workspaceId)) {
+      const ws = wsMap.get(rule.workspaceId);
+      if (ws?.rootPath) {
+        rule.localRoot = displayCleanPath(ws.rootPath);
+        changed = true;
+      }
+    }
+  }
+
+  if (st.schemaVersion !== 2) {
+    st.schemaVersion = 2;
+    changed = true;
+  }
+  return changed;
+}
+
+function resolveRuleFromState(st, params) {
+  const ruleId = String(params.ruleId || "").trim();
+  const wsId = String(params.workspaceId || "").trim();
+  if (ruleId) {
+    const found = (st.rules || []).find((r) => r.id === ruleId);
+    if (!found) throw new Error(`未找到推送规则: ${ruleId}`);
+    return { ...found, baselineScopeId: found.id };
+  }
+  if (wsId) {
+    const found = (st.rules || []).find((r) => r.workspaceId === wsId);
+    if (found) return { ...found, baselineScopeId: found.id };
+    const legacy = (st.targets || {})[wsId];
+    if (legacy) {
+      return {
+        id: `rule_${wsId}`,
+        name: defaultRuleName(params.workspaceRoot || wsId, legacy.targetRoot, legacy.subpathFilter),
+        workspaceId: wsId,
+        localRoot: displayCleanPath(params.workspaceRoot || ""),
+        targetRoot: legacy.targetRoot,
+        subpathFilter: legacy.subpathFilter || "",
+        backupBeforeOverwrite: legacy.backupBeforeOverwrite !== false,
+        customBackupDir: legacy.customBackupDir || "",
+        ignoreGlobs: Array.isArray(legacy.ignoreGlobs) ? legacy.ignoreGlobs : [],
+        baselineScopeId: wsId,
+      };
+    }
+  }
+  throw new Error("尚未选择或绑定 NAS 推送规则");
+}
+
+function enrichRuleWithLastRun(rule, runs) {
+  const latest = (runs || []).find(
+    (r) => r.ruleId === rule.id || (!r.ruleId && rule.workspaceId && r.workspaceId === rule.workspaceId),
+  );
+  return {
+    ...rule,
+    lastRun: latest
+      ? {
+          id: latest.id,
+          status: latest.status,
+          createdMs: latest.createdMs,
+          addedCount: latest.addedCount,
+          updatedCount: latest.updatedCount,
+          conflictBlockedCount: latest.conflictBlockedCount,
+          failedCount: latest.failedCount,
+          totalBytesTransferred: latest.totalBytesTransferred,
+          durationMs: latest.durationMs,
+        }
+      : null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -782,10 +957,10 @@ function ensureTargetReachable(normTarget) {
 // Journal recovery
 // ---------------------------------------------------------------------------
 
-function recoverJournalsForTarget(wsId, normTarget, tkey) {
+function recoverJournalsForTarget(scopeId, normTarget, tkey) {
   const snapshot = readState();
   const entries = Object.values(snapshot.journal).filter(
-    (j) => j.workspaceId === wsId && j.targetRootKey === tkey,
+    (j) => (j.ruleId || j.workspaceId) === scopeId && j.targetRootKey === tkey,
   );
   if (entries.length === 0) return 0;
   try {
@@ -796,7 +971,7 @@ function recoverJournalsForTarget(wsId, normTarget, tkey) {
 
   let recovered = 0;
   withState((st) => {
-    const bkey = baselineBucketKey(wsId, tkey);
+    const bkey = baselineBucketKey(scopeId, tkey);
     for (const j of entries) {
       const jk = journalKey(j.runId, j.relPath);
       let safeTmp, safeRel, safeRemote;
@@ -1084,23 +1259,21 @@ const STATUS_RANK = {
 };
 
 function previewPush(params) {
-  const wsId = String(params.workspaceId || "");
-  const wsRootRaw = String(params.workspaceRoot || "");
   const strictHash = Boolean(params.strictHash);
   const relPaths = Array.isArray(params.relPaths) && params.relPaths.length > 0 ? params.relPaths : null;
-  if (!wsId || !wsRootRaw) throw new Error("缺少 workspaceId 或 workspaceRoot");
-  const wsRoot = normalizeOsPath(wsRootRaw);
 
   const st0 = readState();
-  const cfg = st0.targets[wsId];
-  if (!cfg) throw new Error("尚未绑定 NAS 推送目标目录");
-
-  const { clean: targetDisplay, norm: normTarget } = validateTargetRoot(cfg.targetRoot, wsRoot);
+  const rule = resolveRuleFromState(st0, params);
+  const rawLocal = rule.localRoot || String(params.workspaceRoot || "");
+  if (!rawLocal) throw new Error("该推送规则尚未设置本地源目录，请先编辑补充本地目录");
+  const { clean: localDisplay, norm: wsRoot } = validateLocalRoot(rawLocal);
+  const { clean: targetDisplay, norm: normTarget } = validateTargetRoot(rule.targetRoot, wsRoot);
+  const scopeId = rule.baselineScopeId || rule.id;
   const tkey = targetRootKey(targetDisplay);
-  const recoveredJournalCount = recoverJournalsForTarget(wsId, normTarget, tkey);
+  const recoveredJournalCount = recoverJournalsForTarget(scopeId, normTarget, tkey);
   const { targetExists, caseInsensitive } = ensureTargetReachable(normTarget);
-  const matcher = buildIgnoreMatcher(cfg.ignoreGlobs);
-  const baselines = st0.baselines[baselineBucketKey(wsId, tkey)] || {};
+  const matcher = buildIgnoreMatcher(rule.ignoreGlobs);
+  const baselines = st0.baselines[baselineBucketKey(scopeId, tkey)] || {};
 
   let localMap = new Map();
   let remoteMap = new Map();
@@ -1110,8 +1283,8 @@ function previewPush(params) {
   if (relPaths) {
     for (const raw of relPaths) {
       const rel = sanitizeRelSubpath(raw);
-      if (!inSubpathFilter(rel, cfg.subpathFilter)) {
-        throw new Error(`文件 '${rel}' 不在当前推送子目录作用域 '${cfg.subpathFilter}' 内`);
+      if (!inSubpathFilter(rel, rule.subpathFilter)) {
+        throw new Error(`文件 '${rel}' 不在当前推送子目录作用域 '${rule.subpathFilter}' 内`);
       }
       if (matcher.isIgnoredRel(rel)) {
         throw new Error(`文件 '${rel}' 命中忽略规则，不会参与推送`);
@@ -1132,11 +1305,11 @@ function previewPush(params) {
       }
     }
   } else {
-    const lres = scanTree(wsRoot, cfg.subpathFilter, matcher);
+    const lres = scanTree(wsRoot, rule.subpathFilter, matcher);
     localMap = lres.files;
     skippedSymlinkCount += lres.skippedSymlinks;
     if (targetExists) {
-      const rres = scanTree(normTarget, cfg.subpathFilter, matcher);
+      const rres = scanTree(normTarget, rule.subpathFilter, matcher);
       remoteMap = rres.files;
       skippedSymlinkCount += rres.skippedSymlinks;
     }
@@ -1328,7 +1501,7 @@ function previewPush(params) {
 
   if (verifiedBaselines.length > 0) {
     withState((st) => {
-      const bkey = baselineBucketKey(wsId, tkey);
+      const bkey = baselineBucketKey(scopeId, tkey);
       if (!st.baselines[bkey]) st.baselines[bkey] = {};
       for (const [rel, entry] of verifiedBaselines) {
         st.baselines[bkey][rel] = entry;
@@ -1352,7 +1525,10 @@ function previewPush(params) {
   }
 
   return {
-    workspaceId: wsId,
+    ruleId: rule.id,
+    ruleName: rule.name,
+    workspaceId: rule.workspaceId || null,
+    localRoot: localDisplay,
     targetRoot: targetDisplay,
     scannedMs: nowMs,
     hashMode: strictHash ? "strict_hash" : "fast_metadata",
@@ -1382,34 +1558,36 @@ function makeTimestampTag() {
 }
 
 function beginRun(params) {
-  const wsId = String(params.workspaceId || "");
-  const wsName = String(params.workspaceName || wsId);
-  const wsRoot = normalizeOsPath(String(params.workspaceRoot || ""));
   const triggerKind = String(params.triggerKind || "manual_batch");
-  if (!wsId || !wsRoot) throw new Error("缺少 workspaceId 或 workspaceRoot");
 
   const st0 = readState();
-  const cfg = st0.targets[wsId];
-  if (!cfg) throw new Error("尚未绑定 NAS 推送目标目录");
-  const { clean: targetDisplay, norm: normTarget } = validateTargetRoot(cfg.targetRoot, wsRoot);
+  const rule = resolveRuleFromState(st0, params);
+  const rawLocal = rule.localRoot || String(params.workspaceRoot || "");
+  if (!rawLocal) throw new Error("该推送规则尚未设置本地源目录");
+  const { clean: localDisplay, norm: wsRoot } = validateLocalRoot(rawLocal);
+  const { clean: targetDisplay, norm: normTarget } = validateTargetRoot(rule.targetRoot, wsRoot);
+  const scopeId = rule.baselineScopeId || rule.id;
   const tkey = targetRootKey(targetDisplay);
   ensureTargetReachable(normTarget);
-  recoverJournalsForTarget(wsId, normTarget, tkey);
+  recoverJournalsForTarget(scopeId, normTarget, tkey);
 
   const backupEnabled = typeof params.backupBeforeOverwrite === "boolean"
     ? params.backupBeforeOverwrite
-    : Boolean(cfg.backupBeforeOverwrite);
-  const backupScope = cfg.customBackupDir ? "custom" : "default";
+    : Boolean(rule.backupBeforeOverwrite);
+  const backupScope = rule.customBackupDir ? "custom" : "default";
   if (backupScope === "custom") {
-    validateBackupDir(cfg.customBackupDir, wsRoot, normTarget);
+    validateBackupDir(rule.customBackupDir, wsRoot, normTarget);
   }
 
   const runId = crypto.randomUUID();
   const createdMs = Date.now();
   const run = {
     id: runId,
-    workspaceId: wsId,
-    workspaceName: wsName,
+    ruleId: rule.id,
+    ruleName: rule.name,
+    localRoot: localDisplay,
+    workspaceId: rule.workspaceId || null,
+    workspaceName: String(params.workspaceName || rule.name),
     targetRoot: targetDisplay,
     targetRootKey: tkey,
     triggerKind,
@@ -1436,10 +1614,10 @@ function beginRun(params) {
     st.runItems[runId] = [];
   });
 
-  return { runId, targetRoot: targetDisplay, backupEnabled, backupScope };
+  return { runId, ruleId: rule.id, targetRoot: targetDisplay, backupEnabled, backupScope };
 }
 
-function ensureBackupBatch(runId, wsId, wsRoot, normTarget, cfg) {
+function ensureBackupBatch(runId, scopeId, wsRoot, normTarget, cfg) {
   const st0 = readState();
   const run = st0.runs.find((r) => r.id === runId);
   if (!run) throw new Error(`未知推送批次: ${runId}`);
@@ -1455,13 +1633,13 @@ function ensureBackupBatch(runId, wsId, wsRoot, normTarget, cfg) {
     return existing;
   }
 
-  const safeWs = safeWorkspaceDirName(wsId);
+  const safeWs = safeWorkspaceDirName(scopeId);
   const rel = `${safeWs}/${run.tsTag}_${run.shortRun}`;
   const batchDir = joinNormalized(rootDir, rel);
   createDirAllSafe(rootDir, batchDir);
   fs.writeFileSync(
     joinNormalized(batchDir, BACKUP_MARKER_FILE),
-    JSON.stringify({ runId, workspaceId: wsId, createdMs: Date.now() }, null, 2),
+    JSON.stringify({ runId, ruleId: cfg.id || scopeId, workspaceId: cfg.workspaceId || null, createdMs: Date.now() }, null, 2),
   );
   const persisted = scope === "default" ? rel : displayCleanPath(batchDir);
   withState((st) => {
@@ -1518,7 +1696,7 @@ function recordRunItemOutcome(runId, outcome, baselineUpdate, journalToDelete) {
       else run.failedCount++;
     }
     if (baselineUpdate) {
-      const bkey = baselineBucketKey(baselineUpdate.wsId, baselineUpdate.tkey);
+      const bkey = baselineBucketKey(baselineUpdate.scopeId, baselineUpdate.tkey);
       if (!st.baselines[bkey]) st.baselines[bkey] = {};
       st.baselines[bkey][baselineUpdate.relPath] = baselineUpdate.entry;
     }
@@ -1530,8 +1708,6 @@ function recordRunItemOutcome(runId, outcome, baselineUpdate, journalToDelete) {
 
 function pushOneFile(params) {
   const runId = String(params.runId || "");
-  const wsId = String(params.workspaceId || "");
-  const wsRoot = normalizeOsPath(String(params.workspaceRoot || ""));
   const item = params.item || {};
   const fail = (status, sizeBytes, backedUp, error) => {
     const out = { relPath: String(item.relPath || ""), status, sizeBytes, backedUp, error };
@@ -1547,13 +1723,32 @@ function pushOneFile(params) {
   }
 
   const st0 = readState();
-  const cfg = st0.targets[wsId];
   const run = st0.runs.find((r) => r.id === runId);
-  if (!cfg || !run) return fail("failed", 0, false, "无效推送上下文");
+  if (!run) return fail("failed", 0, false, "无效推送批次");
 
-  const { clean: targetDisplay, norm: normTarget } = validateTargetRoot(cfg.targetRoot, wsRoot);
+  let rule;
+  try {
+    rule = resolveRuleFromState(st0, {
+      ruleId: params.ruleId || run.ruleId,
+      workspaceId: params.workspaceId || run.workspaceId,
+      workspaceRoot: params.workspaceRoot || run.localRoot,
+    });
+  } catch (err) {
+    return fail("failed", 0, false, String(err.message || err));
+  }
+
+  let wsRoot, targetDisplay, normTarget, caseInsensitive;
+  const scopeId = rule.baselineScopeId || rule.id;
+  try {
+    wsRoot = validateLocalRoot(rule.localRoot || params.workspaceRoot || run.localRoot).norm;
+    const t = validateTargetRoot(rule.targetRoot, wsRoot);
+    targetDisplay = t.clean;
+    normTarget = t.norm;
+    caseInsensitive = ensureTargetReachable(normTarget).caseInsensitive;
+  } catch (err) {
+    return fail("failed", 0, false, String(err.message || err));
+  }
   const tkey = targetRootKey(targetDisplay);
-  const { caseInsensitive } = ensureTargetReachable(normTarget);
 
   // Step 1: Local symlink + TOCTOU
   const localAbs = joinNormalized(wsRoot, rel);
@@ -1620,7 +1815,7 @@ function pushOneFile(params) {
   if (detectedCaseKind === "directory") {
     return fail("conflict_blocked", localSize, false, `远端父目录大小写不一致（远端: '${actualRemoteRel}'），V1 禁止自动重命名目录`);
   }
-  const base = (st0.baselines[baselineBucketKey(wsId, tkey)] || {})[rel] || null;
+  const base = (st0.baselines[baselineBucketKey(scopeId, tkey)] || {})[rel] || null;
   const allowOverwriteConflict = Boolean(item.allowOverwriteConflict);
   if (!allowOverwriteConflict) {
     if (detectedCaseKind === "filename") {
@@ -1645,7 +1840,7 @@ function pushOneFile(params) {
     let batchDir = null;
     try {
       if (run.backupEnabled) {
-        batchDir = ensureBackupBatch(runId, wsId, wsRoot, normTarget, cfg);
+        batchDir = ensureBackupBatch(runId, scopeId, wsRoot, normTarget, rule);
         finalBackupPath = joinNormalized(batchDir, actualRemoteRel);
         createDirAllSafe(batchDir, path.dirname(finalBackupPath));
         verifyScopedNoSymlink(batchDir, finalBackupPath);
@@ -1706,7 +1901,8 @@ function pushOneFile(params) {
   withState((st) => {
     st.journal[jk] = {
       runId,
-      workspaceId: wsId,
+      ruleId: scopeId,
+      workspaceId: rule.workspaceId || null,
       targetRootKey: tkey,
       targetRoot: targetDisplay,
       relPath: rel,
@@ -1785,7 +1981,7 @@ function pushOneFile(params) {
     runId,
     outcome,
     {
-      wsId,
+      scopeId,
       tkey,
       relPath: rel,
       entry: {
@@ -1844,14 +2040,12 @@ function pruneCompareCache() {
 }
 
 function prepareCompare(params) {
-  const wsId = String(params.workspaceId || "");
-  const wsRoot = normalizeOsPath(String(params.workspaceRoot || ""));
   const rel = sanitizeRelSubpath(params.relPath);
   const remoteRel = params.remoteRelPath ? sanitizeRelSubpath(params.remoteRelPath) : rel;
   const st0 = readState();
-  const cfg = st0.targets[wsId];
-  if (!cfg) throw new Error("尚未绑定 NAS 推送目标目录");
-  const { norm: normTarget } = validateTargetRoot(cfg.targetRoot, wsRoot);
+  const rule = resolveRuleFromState(st0, params);
+  const { norm: wsRoot } = validateLocalRoot(rule.localRoot || params.workspaceRoot);
+  const { norm: normTarget } = validateTargetRoot(rule.targetRoot, wsRoot);
 
   const localAbs = joinNormalized(wsRoot, rel);
   const remoteAbs = joinNormalized(normTarget, remoteRel);
@@ -1889,11 +2083,34 @@ function prepareCompare(params) {
   const tmpAbs = `${dstAbs}.tmp`;
   fs.copyFileSync(remoteAbs, tmpAbs);
   renameWithRetry(tmpAbs, dstAbs);
-  pruneCompareCache();
 
   const pluginId = process.env.VEXEL_PLUGIN_ID || "com.leohu.nas-push";
   const mimeType = MIME_BY_EXT[ext] || "application/octet-stream";
   const kind = ext === "psd" || ext === "psb" ? "psd" : "image";
+
+  const registeredWorkspaceId = String(params.registeredWorkspaceId || "").trim();
+  let rightAssetRef;
+  if (registeredWorkspaceId) {
+    rightAssetRef = {
+      workspaceId: registeredWorkspaceId,
+      relPath: rel,
+      locator: { kind: "disk", absPath: displayCleanPath(localAbs) },
+    };
+  } else {
+    const localExt = path.extname(rel).replace(/^\./, "").toLowerCase() || ext;
+    const localCacheName = `local_${crypto.randomUUID().slice(0, 12)}.${localExt}`;
+    const localCacheRel = `.cache/compare/${localCacheName}`;
+    const localDstAbs = path.join(COMPARE_DIR, localCacheName);
+    const localTmpAbs = `${localDstAbs}.tmp`;
+    fs.copyFileSync(localAbs, localTmpAbs);
+    renameWithRetry(localTmpAbs, localDstAbs);
+    rightAssetRef = {
+      workspaceId: `__ext:${pluginId}`,
+      relPath: localCacheRel,
+      locator: { kind: "virtual", pluginId, uri: localCacheRel },
+    };
+  }
+  pruneCompareCache();
 
   return {
     visualSupported: true,
@@ -1911,11 +2128,7 @@ function prepareCompare(params) {
       metadataOnly: false,
     },
     right: {
-      assetRef: {
-        workspaceId: wsId,
-        relPath: rel,
-        locator: { kind: "disk", absPath: displayCleanPath(localAbs) },
-      },
+      assetRef: rightAssetRef,
       kind,
       mimeType,
       sizeBytes: lst.size,
@@ -2075,41 +2288,138 @@ function openBackupDir(params) {
 function handleMethod(method, params = {}) {
   switch (method) {
     case "nasPush.ping":
-      return { ok: true, pid: process.pid, dataDir: displayCleanPath(DATA_DIR), protocol: "jsonrpc-stdio" };
+      return {
+        ok: true,
+        pid: process.pid,
+        version: PLUGIN_VERSION,
+        dataDir: displayCleanPath(DATA_DIR),
+        protocol: "jsonrpc-stdio",
+      };
+    case "nasPush.listRules": {
+      const workspacesHint = Array.isArray(params.workspaces) ? params.workspaces : [];
+      let st = readState();
+      const needsMigration =
+        Object.keys(st.targets || {}).length > 0 ||
+        st.schemaVersion !== 2 ||
+        (st.rules || []).some((r) => !r.localRoot && r.workspaceId);
+      if (needsMigration) {
+        st = withState((draft) => {
+          migrateLegacyTargetsInState(draft, workspacesHint);
+          return draft;
+        });
+      }
+      return {
+        rules: (st.rules || []).map((r) => enrichRuleWithLastRun(r, st.runs)),
+        defaultBackupDir: displayCleanPath(BACKUPS_DIR),
+      };
+    }
+    case "nasPush.saveRule": {
+      const rawId = String(params.id || "").trim();
+      const { clean: localRoot, norm: normLocal } = validateLocalRoot(params.localRoot);
+      const { clean: targetRoot, norm: normTarget } = validateTargetRoot(params.targetRoot, normLocal);
+      const subpathFilter = normalizeSubpathFilter(params.subpathFilter);
+      const backupBeforeOverwrite = params.backupBeforeOverwrite !== false;
+      const customRaw = String(params.customBackupDir || "").trim();
+      const customBackupDir = customRaw ? validateBackupDir(customRaw, normLocal, normTarget).clean : "";
+      const ignoreGlobs = Array.isArray(params.ignoreGlobs)
+        ? params.ignoreGlobs.map((s) => String(s || "").trim()).filter(Boolean)
+        : [];
+      const workspaceId = params.workspaceId ? String(params.workspaceId).trim() : null;
+      const name = String(params.name || "").trim() || defaultRuleName(localRoot, targetRoot, subpathFilter);
+      const now = Date.now();
+
+      const saved = withState((st) => {
+        if (!Array.isArray(st.rules)) st.rules = [];
+        st.schemaVersion = 2;
+        const idx = rawId ? st.rules.findIndex((r) => r.id === rawId) : -1;
+        if (idx >= 0) {
+          const prev = st.rules[idx];
+          const updated = {
+            ...prev,
+            name,
+            workspaceId,
+            localRoot,
+            targetRoot,
+            subpathFilter,
+            backupBeforeOverwrite,
+            customBackupDir,
+            ignoreGlobs,
+            updatedMs: now,
+          };
+          st.rules[idx] = updated;
+          return enrichRuleWithLastRun(updated, st.runs);
+        }
+        const created = {
+          id: rawId || `rule_${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`,
+          name,
+          workspaceId,
+          localRoot,
+          targetRoot,
+          subpathFilter,
+          backupBeforeOverwrite,
+          customBackupDir,
+          ignoreGlobs,
+          createdMs: now,
+          updatedMs: now,
+        };
+        st.rules.push(created);
+        return enrichRuleWithLastRun(created, st.runs);
+      });
+      return { rule: saved, defaultBackupDir: displayCleanPath(BACKUPS_DIR) };
+    }
+    case "nasPush.removeRule": {
+      const ruleId = String(params.ruleId || "").trim();
+      if (!ruleId) throw new Error("缺少 ruleId");
+      const clearBaseline = Boolean(params.clearBaseline);
+      withState((st) => {
+        const target = (st.rules || []).find((r) => r.id === ruleId);
+        st.rules = (st.rules || []).filter((r) => r.id !== ruleId);
+        if (target?.workspaceId && st.targets?.[target.workspaceId]) {
+          delete st.targets[target.workspaceId];
+        }
+        if (clearBaseline) {
+          for (const k of Object.keys(st.baselines || {})) {
+            if (k.startsWith(`${ruleId}::`)) delete st.baselines[k];
+          }
+        }
+      });
+      return { ok: true };
+    }
     case "nasPush.getTarget": {
       const wsId = String(params.workspaceId || "");
+      const st = readState();
+      const rule = (st.rules || []).find((r) => r.workspaceId === wsId) || st.targets[wsId] || null;
       return {
-        target: readState().targets[wsId] || null,
+        target: rule,
         defaultBackupDir: displayCleanPath(BACKUPS_DIR),
       };
     }
     case "nasPush.saveTarget": {
       const wsId = String(params.workspaceId || "");
-      const wsRoot = normalizeOsPath(String(params.workspaceRoot || ""));
+      const wsRoot = String(params.workspaceRoot || "");
       if (!wsId || !wsRoot) throw new Error("缺少 workspaceId 或 workspaceRoot");
-      const { clean: targetRoot, norm: normTarget } = validateTargetRoot(params.targetRoot, wsRoot);
-      const subpathFilter = normalizeSubpathFilter(params.subpathFilter);
-      const backupBeforeOverwrite = params.backupBeforeOverwrite !== false;
-      const customRaw = String(params.customBackupDir || "").trim();
-      const customBackupDir = customRaw ? validateBackupDir(customRaw, wsRoot, normTarget).clean : "";
-      const ignoreGlobs = Array.isArray(params.ignoreGlobs)
-        ? params.ignoreGlobs.map((s) => String(s || "").trim()).filter(Boolean)
-        : [];
-      const saved = {
+      const existing = (readState().rules || []).find((r) => r.workspaceId === wsId);
+      const res = handleMethod("nasPush.saveRule", {
+        id: existing?.id || `rule_${wsId}`,
+        name: existing?.name || "",
         workspaceId: wsId,
-        targetRoot,
-        subpathFilter,
-        backupBeforeOverwrite,
-        customBackupDir,
-        ignoreGlobs,
-        updatedMs: Date.now(),
-      };
-      withState((st) => { st.targets[wsId] = saved; });
-      return saved;
+        localRoot: wsRoot,
+        targetRoot: params.targetRoot,
+        subpathFilter: params.subpathFilter,
+        backupBeforeOverwrite: params.backupBeforeOverwrite,
+        customBackupDir: params.customBackupDir,
+        ignoreGlobs: params.ignoreGlobs,
+      });
+      return res.rule;
     }
     case "nasPush.removeTarget": {
       const wsId = String(params.workspaceId || "");
       const clearBaseline = Boolean(params.clearBaseline);
+      const st0 = readState();
+      const existing = (st0.rules || []).find((r) => r.workspaceId === wsId);
+      if (existing) {
+        return handleMethod("nasPush.removeRule", { ruleId: existing.id, clearBaseline });
+      }
       withState((st) => {
         delete st.targets[wsId];
         if (clearBaseline) {
@@ -2133,11 +2443,18 @@ function handleMethod(method, params = {}) {
     case "nasPush.prepareCompare":
       return prepareCompare(params);
     case "nasPush.listRuns": {
+      const ruleId = params.ruleId ? String(params.ruleId) : null;
       const wsId = params.workspaceId ? String(params.workspaceId) : null;
       const limit = Math.min(Math.max(Number(params.limit) || 50, 1), 500);
       return readState()
         .runs
-        .filter((r) => !wsId || r.workspaceId === wsId)
+        .filter((r) => {
+          if (ruleId) {
+            return r.ruleId === ruleId || (!r.ruleId && ruleId.startsWith("rule_") && r.workspaceId === ruleId.slice(5));
+          }
+          if (wsId) return r.workspaceId === wsId;
+          return true;
+        })
         .slice(0, limit)
         .map((r) => {
           const abs = resolveRunBackupAbs(r);

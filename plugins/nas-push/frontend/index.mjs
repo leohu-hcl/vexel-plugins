@@ -8,11 +8,13 @@ const {
   EmptyState,
   Input,
   SegmentedControl,
+  Select,
   StatusPill,
   ViewHeader,
 } = uiKit;
 
 const PENDING_EVENT = "nasPush:pending-request";
+const ACTIVE_RULE_STORAGE_KEY = "vexel.nasPush.activeRuleId";
 let nextReqId = 1;
 let pendingReq = null;
 
@@ -29,6 +31,44 @@ function ackPending(requestId) {
   if (pendingReq && pendingReq.requestId === requestId) pendingReq = null;
 }
 
+function cleanDisplayPath(raw) {
+  let s = String(raw ?? "").trim();
+  if (s.startsWith("\\\\?\\UNC\\")) return "\\\\" + s.slice(8);
+  if (s.startsWith("\\\\?\\")) return s.slice(4);
+  return s;
+}
+
+function normalizeComparePath(raw) {
+  return cleanDisplayPath(raw).replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+}
+
+function extractFolderBaseName(raw) {
+  const clean = cleanDisplayPath(raw).replace(/[\\/]+$/, "");
+  if (!clean) return "";
+  const parts = clean.split(/[\\/]+/).filter(Boolean);
+  return parts[parts.length - 1] || clean;
+}
+
+function deriveRuleName(localRoot, targetRoot, subpathFilter) {
+  const l = extractFolderBaseName(localRoot);
+  const t = extractFolderBaseName(targetRoot);
+  if (!l && !t) return "";
+  const base = l && t ? (l === t ? l : `${l} → ${t}`) : (l || t);
+  const sub = String(subpathFilter || "").trim().replace(/^[/\\]+|[/\\]+$/g, "");
+  return sub ? `${base} (${sub})` : base;
+}
+
+function inSubpathFilter(rel, filter) {
+  const f = String(filter || "").trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  if (!f) return true;
+  const r = String(rel || "").replace(/\\/g, "/").replace(/^\/+/, "");
+  return r === f || r.startsWith(`${f}/`);
+}
+
+function getWorkspaceRoot(ws) {
+  return ws && typeof ws.settings?.rootPath === "string" ? cleanDisplayPath(ws.settings.rootPath) : "";
+}
+
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
@@ -42,6 +82,13 @@ function formatTimeMs(ms) {
   const d = new Date(ms);
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function formatTimeShort(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 function isRisky(status) {
@@ -72,9 +119,795 @@ const RUN_STATUS_META = {
   interrupted: { label: "异常中断", tone: "rejected" },
 };
 
-function getWorkspaceRoot(ws) {
-  return ws && typeof ws.settings?.rootPath === "string" ? ws.settings.rootPath : "";
+function useLucideIcons() {
+  const [icons, setIcons] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    loadIcons()
+      .then((mod) => {
+        if (alive && mod) setIcons(mod);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return icons;
 }
+
+// ---------------------------------------------------------------------------
+// Rule Create / Edit Modal
+// ---------------------------------------------------------------------------
+
+function RuleEditorModal({
+  open,
+  ctx,
+  initialRule,
+  prefillWorkspace,
+  localWorkspaces,
+  defaultBackupDir,
+  icons,
+  onClose,
+  onSaved,
+}) {
+  const isEdit = Boolean(initialRule?.id);
+  const [name, setName] = useState("");
+  const [nameEdited, setNameEdited] = useState(false);
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [localRoot, setLocalRoot] = useState("");
+  const [targetRoot, setTargetRoot] = useState("");
+  const [subpathFilter, setSubpathFilter] = useState("");
+  const [backupEnabled, setBackupEnabled] = useState(true);
+  const [customBackupDir, setCustomBackupDir] = useState("");
+  const [ignoreText, setIgnoreText] = useState("");
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  const [probe, setProbe] = useState(null);
+  const [probing, setProbing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+
+  const targetWrapRef = useRef(null);
+  const localWorkspacesRef = useRef(localWorkspaces);
+  localWorkspacesRef.current = localWorkspaces;
+
+  useEffect(() => {
+    if (!open) return;
+    setProbe(null);
+    setProbing(false);
+    setSaving(false);
+    setFormError("");
+
+    if (initialRule) {
+      setName(initialRule.name || "");
+      setNameEdited(Boolean(initialRule.name));
+      setWorkspaceId(initialRule.workspaceId || "");
+      setLocalRoot(cleanDisplayPath(initialRule.localRoot || ""));
+      setTargetRoot(cleanDisplayPath(initialRule.targetRoot || ""));
+      setSubpathFilter(initialRule.subpathFilter || "");
+      setBackupEnabled(initialRule.backupBeforeOverwrite !== false);
+      setCustomBackupDir(cleanDisplayPath(initialRule.customBackupDir || ""));
+      setIgnoreText((initialRule.ignoreGlobs || []).join("\n"));
+      setShowAdvanced(
+        Boolean(initialRule.customBackupDir) ||
+          (Array.isArray(initialRule.ignoreGlobs) && initialRule.ignoreGlobs.length > 0),
+      );
+    } else if (prefillWorkspace) {
+      const wsRoot = getWorkspaceRoot(prefillWorkspace);
+      setName("");
+      setNameEdited(false);
+      setWorkspaceId(prefillWorkspace.id || "");
+      setLocalRoot(wsRoot);
+      setTargetRoot("");
+      setSubpathFilter("");
+      setBackupEnabled(true);
+      setCustomBackupDir("");
+      setIgnoreText("");
+      setShowAdvanced(false);
+      setTimeout(() => {
+        targetWrapRef.current?.querySelector("input")?.focus();
+      }, 30);
+    } else {
+      const curList = localWorkspacesRef.current;
+      const firstWs = curList.length === 1 ? curList[0] : null;
+      setName("");
+      setNameEdited(false);
+      setWorkspaceId(firstWs ? firstWs.id : "");
+      setLocalRoot(firstWs ? getWorkspaceRoot(firstWs) : "");
+      setTargetRoot("");
+      setSubpathFilter("");
+      setBackupEnabled(true);
+      setCustomBackupDir("");
+      setIgnoreText("");
+      setShowAdvanced(false);
+    }
+  }, [open, initialRule, prefillWorkspace]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" && !saving) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [open, saving, onClose]);
+
+  const autoName = useMemo(
+    () => deriveRuleName(localRoot, targetRoot, subpathFilter),
+    [localRoot, targetRoot, subpathFilter],
+  );
+
+  const matchWorkspaceByPath = useCallback(
+    (rawPath) => {
+      const key = normalizeComparePath(rawPath);
+      if (!key) return "";
+      const hit = localWorkspaces.find((w) => normalizeComparePath(getWorkspaceRoot(w)) === key);
+      return hit ? hit.id : "";
+    },
+    [localWorkspaces],
+  );
+
+  const handleSelectWorkspace = (wsId) => {
+    setWorkspaceId(wsId);
+    if (!wsId) return;
+    const ws = localWorkspaces.find((w) => w.id === wsId);
+    if (ws) {
+      const root = getWorkspaceRoot(ws);
+      setLocalRoot(root);
+      if (!nameEdited) {
+        setName(deriveRuleName(root, targetRoot, subpathFilter));
+      }
+    }
+  };
+
+  const handleLocalRootChange = (nextVal) => {
+    const clean = cleanDisplayPath(nextVal);
+    setLocalRoot(clean);
+    setWorkspaceId(matchWorkspaceByPath(clean));
+    if (!nameEdited) {
+      setName(deriveRuleName(clean, targetRoot, subpathFilter));
+    }
+  };
+
+  const handleTargetRootChange = (nextVal) => {
+    setTargetRoot(nextVal);
+    setProbe(null);
+    if (!nameEdited) {
+      setName(deriveRuleName(localRoot, nextVal, subpathFilter));
+    }
+  };
+
+  const handleSubpathChange = (nextVal) => {
+    setSubpathFilter(nextVal);
+    if (!nameEdited) {
+      setName(deriveRuleName(localRoot, targetRoot, nextVal));
+    }
+  };
+
+  const handleProbe = async () => {
+    if (!targetRoot.trim()) return;
+    setProbing(true);
+    setFormError("");
+    try {
+      const res = await ctx.host.call("rpc", "nasPush.checkWritable", { path: targetRoot.trim() });
+      setProbe(res);
+    } catch (err) {
+      setProbe({ writable: false, online: false, exists: false, latencyMs: 0, error: String(err) });
+    } finally {
+      setProbing(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!localRoot.trim()) {
+      setFormError("请先选择或填写本地源目录");
+      return;
+    }
+    if (!targetRoot.trim()) {
+      setFormError("请先选择或填写目标 NAS 共享目录");
+      return;
+    }
+    setSaving(true);
+    setFormError("");
+    try {
+      const res = await ctx.host.call("rpc", "nasPush.saveRule", {
+        id: initialRule?.id || null,
+        name: name.trim() || autoName,
+        workspaceId: workspaceId || matchWorkspaceByPath(localRoot) || null,
+        localRoot: localRoot.trim(),
+        targetRoot: targetRoot.trim(),
+        subpathFilter: subpathFilter.trim(),
+        backupBeforeOverwrite: backupEnabled,
+        customBackupDir: customBackupDir.trim(),
+        ignoreGlobs: ignoreText
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+      });
+      ctx.host.toast("success", isEdit ? `规则「${res.rule.name}」已更新` : `已新建推送规则「${res.rule.name}」`);
+      onSaved(res.rule, probe);
+    } catch (err) {
+      setFormError(String(err?.message || err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!open) return null;
+
+  const FolderIcon = icons?.FolderOpen;
+  const ActivityIcon = icons?.Activity;
+
+  return h(
+    "div",
+    {
+      className: "fixed inset-0 z-[90] bg-black/65 flex items-center justify-center p-4",
+      onPointerDown: () => {
+        if (!saving) onClose();
+      },
+    },
+    h(
+      "div",
+      {
+        role: "dialog",
+        "aria-modal": "true",
+        onPointerDown: (e) => e.stopPropagation(),
+        className: "w-full max-w-[580px] max-h-[90vh] flex flex-col rounded-[10px] border border-vx-line-strong bg-vx-rail shadow-[0_20px_52px_rgba(0,0,0,0.6)] overflow-hidden",
+      },
+      h(
+        "div",
+        { className: "px-5 py-3.5 border-b border-vx-line flex items-center justify-between gap-2 shrink-0" },
+        h("h2", { className: "vx-display text-[14px] font-semibold tracking-[-0.015em] text-vx-ink" }, isEdit ? "编辑 NAS 推送规则" : "新建 NAS 推送规则"),
+        h("span", { className: "vx-mono text-[10.5px] text-vx-ink-muted" }, "本地 (L) → NAS (N)"),
+      ),
+      h(
+        "div",
+        { className: "px-5 py-4 overflow-y-auto flex flex-col gap-3.5 text-[12px]" },
+        // Rule name
+        h(
+          "div",
+          { className: "flex flex-col gap-1" },
+          h(
+            "div",
+            { className: "flex items-center justify-between gap-2" },
+            h("span", { className: "text-[11.5px] text-vx-ink-soft font-medium" }, "规则名称"),
+            nameEdited &&
+              autoName &&
+              name !== autoName &&
+              h(
+                "button",
+                {
+                  type: "button",
+                  onClick: () => {
+                    setName(autoName);
+                    setNameEdited(false);
+                  },
+                  className: "text-[10.5px] text-vx-studio hover:underline cursor-pointer",
+                },
+                `恢复默认「${autoName}」`,
+              ),
+          ),
+          h(Input, {
+            value: name,
+            onChange: (e) => {
+              setName(e.target.value);
+              setNameEdited(e.target.value.trim().length > 0);
+            },
+            placeholder: autoName || "留空将按「本地目录 → NAS目录」自动命名",
+            className: "w-full",
+          }),
+        ),
+        // Local source directory
+        h(
+          "div",
+          { className: "rounded-[7px] border border-vx-line bg-vx-surface/70 p-3 flex flex-col gap-2" },
+          h(
+            "div",
+            { className: "flex items-center justify-between gap-2 flex-wrap" },
+            h("span", { className: "text-[11.5px] text-vx-ink font-medium" }, "本地源目录（L）"),
+            localWorkspaces.length > 0 &&
+              h(
+                Select,
+                {
+                  size: "sm",
+                  value: workspaceId,
+                  onChange: (e) => handleSelectWorkspace(e.target.value),
+                  wrapperClassName: "w-[220px]",
+                },
+                h("option", { value: "" }, "自定义本地目录（不限工作区）"),
+                localWorkspaces.map((ws) =>
+                  h("option", { key: ws.id, value: ws.id }, `工作区：${ws.name}`),
+                ),
+              ),
+          ),
+          h(
+            "div",
+            { className: "flex items-center gap-1.5" },
+            h(Input, {
+              value: localRoot,
+              onChange: (e) => handleLocalRootChange(e.target.value),
+              placeholder: "例如 D:\\ArtWork\\UI_Assets",
+              className: "flex-1 vx-mono text-[11.5px]",
+            }),
+            h(
+              Button,
+              {
+                size: "sm",
+                variant: "secondary",
+                icon: FolderIcon ? h(FolderIcon, { className: "w-3.5 h-3.5" }) : undefined,
+                onClick: async () => {
+                  const picked = await ctx.host.pickFolder("选择本地源目录");
+                  if (picked) handleLocalRootChange(picked);
+                },
+              },
+              "选择",
+            ),
+          ),
+          h(
+            "div",
+            { className: "text-[10.5px] text-vx-ink-muted" },
+            workspaceId
+              ? "已关联本地工作区：画廊顶部「推送到 NAS」和右键单文件推送将自动匹配此规则。"
+              : "支持直接选任意本地磁盘文件夹；同一本地目录可建多条规则指向不同 NAS 路径。",
+          ),
+        ),
+        // Target NAS directory
+        h(
+          "div",
+          { className: "rounded-[7px] border border-vx-line bg-vx-surface/70 p-3 flex flex-col gap-2" },
+          h("span", { className: "text-[11.5px] text-vx-ink font-medium" }, "目标 NAS / SMB 共享目录（N）"),
+          h(
+            "div",
+            { className: "flex items-center gap-1.5" },
+            h(
+              "div",
+              { ref: targetWrapRef, className: "flex-1 min-w-0 flex" },
+              h(Input, {
+                value: targetRoot,
+                onChange: (e) => handleTargetRootChange(e.target.value),
+                placeholder: "\\\\192.168.1.10\\ArtVault\\UI_Delivery",
+                className: "w-full vx-mono text-[11.5px]",
+              }),
+            ),
+            h(
+              Button,
+              {
+                size: "sm",
+                variant: "secondary",
+                icon: FolderIcon ? h(FolderIcon, { className: "w-3.5 h-3.5" }) : undefined,
+                onClick: async () => {
+                  const picked = await ctx.host.pickFolder("选择目标 NAS 目录");
+                  if (picked) handleTargetRootChange(picked);
+                },
+              },
+              "选择",
+            ),
+            h(
+              Button,
+              {
+                size: "sm",
+                variant: "secondary",
+                disabled: probing || !targetRoot.trim(),
+                icon: ActivityIcon ? h(ActivityIcon, { className: "w-3.5 h-3.5 text-vx-studio" }) : undefined,
+                onClick: () => void handleProbe(),
+              },
+              probing ? "探活中…" : "可写探活",
+            ),
+          ),
+          probe &&
+            h(
+              "div",
+              { className: "flex items-center gap-2 flex-wrap text-[11px]" },
+              h(
+                StatusPill,
+                { tone: probe.writable ? "approved" : "rejected" },
+                probe.writable
+                  ? (probe.exists ? `可写 · ${probe.latencyMs}ms` : `祖先可写（首次推送自动建目录）· ${probe.latencyMs}ms`)
+                  : "不可写",
+              ),
+              !probe.writable && probe.error && h("span", { className: "text-[#fca5a5] break-all" }, probe.error),
+            ),
+        ),
+        // Subpath + Backup
+        h(
+          "div",
+          { className: "grid grid-cols-1 sm:grid-cols-2 gap-3 items-end" },
+          h(
+            "div",
+            { className: "flex flex-col gap-1" },
+            h("span", { className: "text-[11px] text-vx-ink-soft" }, "子目录过滤（可选）"),
+            h(Input, {
+              value: subpathFilter,
+              onChange: (e) => handleSubpathChange(e.target.value),
+              placeholder: "留空=整个本地目录，如 gacha",
+              className: "w-full vx-mono text-[11.5px]",
+            }),
+          ),
+          h(
+            "div",
+            { className: "h-7 flex items-center" },
+            h(Checkbox, {
+              checked: backupEnabled,
+              onChange: setBackupEnabled,
+              label: "覆盖前自动备份旧版到本地",
+            }),
+          ),
+        ),
+        // Advanced toggle
+        h(
+          "div",
+          null,
+          h(
+            "button",
+            {
+              type: "button",
+              onClick: () => setShowAdvanced((v) => !v),
+              className: "text-[11px] text-vx-studio hover:underline cursor-pointer",
+            },
+            showAdvanced ? "收起高级选项（备份目录与忽略规则）" : "展开高级选项（自定义备份目录与忽略规则）",
+          ),
+          showAdvanced &&
+            h(
+              "div",
+              { className: "mt-2.5 pt-2.5 border-t border-vx-line flex flex-col gap-3 text-[11px]" },
+              h(
+                "div",
+                { className: "flex flex-col gap-1" },
+                h(
+                  "span",
+                  { className: "text-vx-ink-muted" },
+                  `自定义本地备份目录（留空=默认：${defaultBackupDir || "插件 .data/backups"}）`,
+                ),
+                h(
+                  "div",
+                  { className: "flex items-center gap-1.5" },
+                  h(Input, {
+                    value: customBackupDir,
+                    onChange: (e) => setCustomBackupDir(e.target.value),
+                    placeholder: "仅支持本地磁盘绝对路径",
+                    className: "flex-1 vx-mono text-[11px]",
+                  }),
+                  h(
+                    Button,
+                    {
+                      size: "sm",
+                      variant: "secondary",
+                      onClick: async () => {
+                        const picked = await ctx.host.pickFolder("选择自定义本地备份目录");
+                        if (picked) setCustomBackupDir(cleanDisplayPath(picked));
+                      },
+                    },
+                    "选择",
+                  ),
+                ),
+              ),
+              h(
+                "div",
+                { className: "flex flex-col gap-1" },
+                h("span", { className: "text-vx-ink-muted" }, "自定义忽略 Glob（每行一条，留空使用默认忽略列表）"),
+                h("textarea", {
+                  value: ignoreText,
+                  onChange: (e) => setIgnoreText(e.target.value),
+                  rows: 3,
+                  placeholder: "**/*.meta\n**/temp/**",
+                  className: "w-full rounded-[6px] border border-vx-line bg-vx-ground px-2.5 py-1.5 vx-mono text-[11px] text-vx-ink outline-none focus:border-vx-studio",
+                }),
+              ),
+            ),
+        ),
+        formError &&
+          h(
+            "div",
+            { className: "rounded-[6px] border border-vx-danger/40 bg-vx-danger/10 px-3 py-2 text-[11.5px] text-[#fca5a5] break-all" },
+            formError,
+          ),
+      ),
+      h(
+        "div",
+        { className: "px-5 py-3 border-t border-vx-line bg-vx-ground flex items-center justify-end gap-2 shrink-0" },
+        h(Button, { variant: "secondary", disabled: saving, onClick: onClose }, "取消"),
+        h(
+          Button,
+          { variant: "studio", disabled: saving || !localRoot.trim() || !targetRoot.trim(), onClick: () => void handleSubmit() },
+          saving ? "保存中…" : isEdit ? "保存修改" : "创建规则",
+        ),
+      ),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Multi-Rule Picker Modal (when Gallery trigger matches 2+ rules)
+// ---------------------------------------------------------------------------
+
+function RulePickerModal({ open, title, description, rules, onSelect, onCreateNew, onCancel }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [open, onCancel]);
+
+  if (!open) return null;
+
+  return h(
+    "div",
+    {
+      className: "fixed inset-0 z-[91] bg-black/65 flex items-center justify-center p-4",
+      onPointerDown: onCancel,
+    },
+    h(
+      "div",
+      {
+        role: "dialog",
+        "aria-modal": "true",
+        onPointerDown: (e) => e.stopPropagation(),
+        className: "w-full max-w-[480px] rounded-[10px] border border-vx-line-strong bg-vx-rail shadow-[0_20px_52px_rgba(0,0,0,0.6)] overflow-hidden",
+      },
+      h(
+        "div",
+        { className: "px-5 py-3.5 border-b border-vx-line" },
+        h("h2", { className: "vx-display text-[14px] font-semibold text-vx-ink" }, title),
+        description && h("div", { className: "text-[11.5px] text-vx-ink-muted mt-0.5" }, description),
+      ),
+      h(
+        "div",
+        { className: "p-3 max-h-[320px] overflow-y-auto space-y-2" },
+        rules.map((r) =>
+          h(
+            "button",
+            {
+              key: r.id,
+              type: "button",
+              onClick: () => onSelect(r),
+              className: "w-full text-left rounded-[7px] border border-vx-line bg-vx-surface hover:bg-vx-elevated hover:border-vx-studio/50 px-3.5 py-2.5 transition-colors cursor-pointer",
+            },
+            h(
+              "div",
+              { className: "flex items-center justify-between gap-2" },
+              h("span", { className: "text-[12.5px] font-semibold text-vx-ink truncate" }, r.name),
+              r.subpathFilter &&
+                h("span", { className: "vx-mono text-[10px] px-1.5 py-0.5 rounded-[4px] bg-vx-studio/15 text-vx-studio shrink-0" }, `/${r.subpathFilter}`),
+            ),
+            h("div", { className: "vx-mono text-[10.5px] text-vx-ink-muted truncate mt-1" }, `→ ${r.targetRoot}`),
+          ),
+        ),
+      ),
+      h(
+        "div",
+        { className: "px-5 py-3 border-t border-vx-line bg-vx-ground flex items-center justify-between gap-2" },
+        h(Button, { size: "sm", variant: "ghost", onClick: onCreateNew }, "+ 新建推送规则"),
+        h(Button, { size: "sm", variant: "secondary", onClick: onCancel }, "取消"),
+      ),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Left Rules Sidebar
+// ---------------------------------------------------------------------------
+
+function RuleSidebar({
+  rules,
+  activeRuleId,
+  probeMap,
+  probingAll,
+  pushing,
+  icons,
+  onSelect,
+  onCreate,
+  onEdit,
+  onDelete,
+  onProbeAll,
+}) {
+  const [filterText, setFilterText] = useState("");
+  const PlusIcon = icons?.Plus;
+  const PencilIcon = icons?.Pencil;
+  const TrashIcon = icons?.Trash2;
+  const ActivityIcon = icons?.Activity;
+
+  const filteredRules = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    if (!q) return rules;
+    return rules.filter(
+      (r) =>
+        (r.name || "").toLowerCase().includes(q) ||
+        (r.localRoot || "").toLowerCase().includes(q) ||
+        (r.targetRoot || "").toLowerCase().includes(q),
+    );
+  }, [rules, filterText]);
+
+  return h(
+    "aside",
+    { className: "w-[272px] shrink-0 border-r border-vx-line bg-vx-rail flex flex-col min-h-0" },
+    h(
+      "div",
+      { className: "px-3 py-2.5 border-b border-vx-line flex items-center justify-between gap-2 shrink-0" },
+      h(
+        "div",
+        { className: "flex items-center gap-1.5 min-w-0" },
+        h("span", { className: "vx-display text-[12px] font-semibold text-vx-ink" }, "推送规则"),
+        h("span", { className: "vx-mono text-[10px] px-1.5 py-0.5 rounded-[4px] bg-vx-surface border border-vx-line text-vx-ink-muted" }, String(rules.length)),
+      ),
+      h(
+        "div",
+        { className: "flex items-center gap-1" },
+        rules.length > 0 &&
+          h(
+            Button,
+            {
+              size: "sm",
+              variant: "ghost",
+              disabled: probingAll || pushing,
+              title: "检测全部规则的 NAS 可写状态",
+              icon: ActivityIcon ? h(ActivityIcon, { className: `w-3 h-3 ${probingAll ? "animate-pulse text-vx-studio" : ""}` }) : undefined,
+              onClick: onProbeAll,
+            },
+            probingAll ? "探活中" : "探活",
+          ),
+        h(
+          Button,
+          {
+            size: "sm",
+            variant: "studio",
+            disabled: pushing,
+            icon: PlusIcon ? h(PlusIcon, { className: "w-3.5 h-3.5" }) : undefined,
+            onClick: onCreate,
+          },
+          "新建",
+        ),
+      ),
+    ),
+    rules.length >= 5 &&
+      h(
+        "div",
+        { className: "px-2.5 py-2 border-b border-vx-line/60 shrink-0" },
+        h(Input, {
+          value: filterText,
+          onChange: (e) => setFilterText(e.target.value),
+          placeholder: "筛选规则名或路径…",
+          className: "w-full h-6 text-[11px]",
+        }),
+      ),
+    h(
+      "div",
+      { className: "flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5" },
+      rules.length === 0
+        ? h(
+            "div",
+            { className: "rounded-[7px] border border-dashed border-vx-line p-4 text-center flex flex-col items-center gap-2.5 mt-2" },
+            h("div", { className: "text-[11.5px] text-vx-ink-soft" }, "尚未创建推送规则"),
+            h("div", { className: "text-[10.5px] text-vx-ink-muted leading-relaxed" }, "支持多对「本地目录 → NAS」，同一目录也可推多个目标"),
+            h(Button, { size: "sm", variant: "secondary", onClick: onCreate }, "+ 新建第一条规则"),
+          )
+        : filteredRules.length === 0
+          ? h("div", { className: "py-8 text-center text-[11px] text-vx-ink-muted" }, "没有匹配的规则")
+          : filteredRules.map((rule) => {
+              const active = rule.id === activeRuleId;
+              const probeEntry = probeMap[rule.id];
+              const isProbingOne = probeEntry === "probing";
+              const dotClass = isProbingOne
+                ? "bg-sky-400 animate-pulse"
+                : probeEntry && typeof probeEntry === "object"
+                  ? probeEntry.writable
+                    ? "bg-emerald-400"
+                    : "bg-rose-400"
+                  : "bg-vx-ink-muted/35";
+              const dotTitle = isProbingOne
+                ? "正在探活…"
+                : probeEntry && typeof probeEntry === "object"
+                  ? probeEntry.writable
+                    ? `可写 (${probeEntry.latencyMs}ms)`
+                    : `不可写: ${probeEntry.error || "连接失败"}`
+                  : "尚未探活";
+
+              const lr = rule.lastRun;
+              const localBase = extractFolderBaseName(rule.localRoot) || "未设本地目录";
+              const targetBase = extractFolderBaseName(rule.targetRoot) || "NAS";
+
+              return h(
+                "div",
+                {
+                  key: rule.id,
+                  onClick: () => onSelect(rule.id),
+                  className: `group rounded-[7px] border px-2.5 py-2 transition-colors cursor-pointer ${
+                    active
+                      ? "bg-vx-elevated border-vx-studio/60 shadow-[inset_0_0_0_1px_rgba(56,189,248,0.12)]"
+                      : "bg-vx-surface/50 border-vx-line hover:bg-vx-surface hover:border-white/[0.14]"
+                  } ${pushing && !active ? "opacity-55" : ""}`,
+                },
+                h(
+                  "div",
+                  { className: "flex items-center justify-between gap-1.5" },
+                  h(
+                    "div",
+                    { className: "flex items-center gap-2 min-w-0 flex-1" },
+                    h("span", {
+                      className: `w-2 h-2 rounded-full shrink-0 ${dotClass}`,
+                      title: dotTitle,
+                    }),
+                    h("span", { className: "text-[12px] font-medium text-vx-ink truncate", title: rule.name }, rule.name),
+                  ),
+                  h(
+                    "div",
+                    { className: "flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0" },
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        disabled: pushing,
+                        title: "编辑规则",
+                        onClick: (e) => {
+                          e.stopPropagation();
+                          onEdit(rule);
+                        },
+                        className: "p-1 rounded-[4px] text-vx-ink-muted hover:text-vx-ink hover:bg-white/[0.08] cursor-pointer disabled:opacity-40",
+                      },
+                      PencilIcon ? h(PencilIcon, { className: "w-3 h-3" }) : h("span", { className: "text-[10px]" }, "改"),
+                    ),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        disabled: pushing,
+                        title: "删除规则",
+                        onClick: (e) => {
+                          e.stopPropagation();
+                          onDelete(rule);
+                        },
+                        className: "p-1 rounded-[4px] text-vx-ink-muted hover:text-[#fca5a5] hover:bg-vx-danger/15 cursor-pointer disabled:opacity-40",
+                      },
+                      TrashIcon ? h(TrashIcon, { className: "w-3 h-3" }) : h("span", { className: "text-[10px]" }, "删"),
+                    ),
+                  ),
+                ),
+                h(
+                  "div",
+                  {
+                    className: "mt-1 vx-mono text-[10.5px] text-vx-ink-muted truncate flex items-center gap-1",
+                    title: `${rule.localRoot || "(未设置)"} → ${rule.targetRoot}`,
+                  },
+                  h("span", { className: "truncate" }, `${localBase} → ${targetBase}`),
+                  rule.subpathFilter &&
+                    h("span", { className: "px-1 rounded-[3px] bg-vx-studio/15 text-vx-studio text-[9.5px] shrink-0" }, `/${rule.subpathFilter}`),
+                ),
+                h(
+                  "div",
+                  { className: "mt-1.5 flex items-center justify-between gap-1 text-[10px]" },
+                  !rule.localRoot
+                    ? h("span", { className: "text-vx-warn font-medium" }, "需编辑补充本地目录")
+                    : lr
+                      ? h(
+                          "span",
+                          { className: `vx-mono truncate ${lr.failedCount > 0 ? "text-[#fca5a5]" : "text-vx-ink-muted"}` },
+                          `${formatTimeShort(lr.createdMs)} · +${lr.addedCount} ~${lr.updatedCount}${lr.failedCount > 0 ? ` 败${lr.failedCount}` : ""}`,
+                        )
+                      : h("span", { className: "text-vx-ink-muted" }, "尚未推送"),
+                  !rule.backupBeforeOverwrite
+                    ? h("span", { className: "text-vx-warn shrink-0" }, "无备份")
+                    : rule.workspaceId
+                      ? h("span", { className: "text-vx-ink-muted/75 shrink-0" }, "画廊联动")
+                      : null,
+                ),
+              );
+            }),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Dry-run Push Plan Table
+// ---------------------------------------------------------------------------
 
 function PushPlanTable({
   plan,
@@ -153,7 +986,7 @@ function PushPlanTable({
           value: query,
           onChange: (e) => setQuery(e.target.value),
           placeholder: "筛选相对路径…",
-          className: "w-[190px] h-6 text-[11px]",
+          className: "w-[180px] h-6 text-[11px]",
         }),
       ),
     ),
@@ -249,7 +1082,12 @@ function PushPlanTable({
   );
 }
 
-function PushHistoryPanel({ ctx, workspaceId }) {
+// ---------------------------------------------------------------------------
+// History & Backup Panel (Current Rule / All Rules)
+// ---------------------------------------------------------------------------
+
+function PushHistoryPanel({ ctx, activeRule }) {
+  const [scope, setScope] = useState(activeRule ? "current" : "all");
   const [runs, setRuns] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -258,11 +1096,16 @@ function PushHistoryPanel({ ctx, workspaceId }) {
   const [confirmMode, setConfirmMode] = useState(null);
   const [cleaning, setCleaning] = useState(false);
 
+  const effectiveScope = activeRule ? scope : "all";
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const [runList, bakStats] = await Promise.all([
-        ctx.host.call("rpc", "nasPush.listRuns", { workspaceId: workspaceId || null, limit: 100 }),
+        ctx.host.call("rpc", "nasPush.listRuns", {
+          ruleId: effectiveScope === "current" && activeRule ? activeRule.id : null,
+          limit: 100,
+        }),
         ctx.host.call("rpc", "nasPush.getBackupStats", {}),
       ]);
       setRuns(runList || []);
@@ -272,9 +1115,11 @@ function PushHistoryPanel({ ctx, workspaceId }) {
     } finally {
       setLoading(false);
     }
-  }, [ctx, workspaceId]);
+  }, [ctx, activeRule?.id, effectiveScope]);
 
   useEffect(() => {
+    setSelectedRunId(null);
+    setItems([]);
     void loadData();
   }, [loadData]);
 
@@ -318,10 +1163,19 @@ function PushHistoryPanel({ ctx, workspaceId }) {
     { className: "flex-1 min-h-0 flex flex-col bg-vx-ground" },
     h(
       "div",
-      { className: "px-4 py-3 border-b border-vx-line bg-vx-surface flex items-center justify-between gap-3 flex-wrap shrink-0" },
+      { className: "px-4 py-2.5 border-b border-vx-line bg-vx-surface flex items-center justify-between gap-3 flex-wrap shrink-0" },
       h(
         "div",
-        { className: "flex items-center gap-4 text-[11.5px] flex-wrap" },
+        { className: "flex items-center gap-3 text-[11.5px] flex-wrap" },
+        activeRule &&
+          h(SegmentedControl, {
+            value: effectiveScope,
+            onChange: setScope,
+            options: [
+              { value: "current", label: "当前规则" },
+              { value: "all", label: "全部规则" },
+            ],
+          }),
         h(
           "div",
           null,
@@ -339,7 +1193,7 @@ function PushHistoryPanel({ ctx, workspaceId }) {
           h(
             "div",
             null,
-            h("span", { className: "text-vx-ink-muted" }, "自定义外部备份："),
+            h("span", { className: "text-vx-ink-muted" }, "自定义备份："),
             h("span", { className: "vx-mono text-vx-ink" }, `${formatBytes(stats.customBackupBytes)} (${stats.customBackupRuns} 批次)`),
           ),
       ),
@@ -386,11 +1240,15 @@ function PushHistoryPanel({ ctx, workspaceId }) {
                     h(
                       "div",
                       { className: "text-[12px] text-vx-ink flex items-center gap-2 flex-wrap" },
-                      h("span", { className: "font-medium" }, run.workspaceName),
+                      h("span", { className: "font-medium" }, run.ruleName || run.workspaceName),
                       h("span", { className: "vx-mono text-[10.5px] text-vx-ink-muted" }, formatTimeMs(run.createdMs)),
                       h("span", { className: "vx-mono text-[10.5px] text-vx-ink-muted" }, `${run.durationMs}ms`),
                     ),
-                    h("div", { className: "vx-mono text-[10.5px] text-vx-ink-muted truncate max-w-[540px]" }, `→ ${run.targetRoot}`),
+                    h(
+                      "div",
+                      { className: "vx-mono text-[10.5px] text-vx-ink-muted truncate max-w-[540px]" },
+                      run.localRoot ? `${run.localRoot} → ${run.targetRoot}` : `→ ${run.targetRoot}`,
+                    ),
                   ),
                 ),
                 h(
@@ -461,26 +1319,41 @@ function PushHistoryPanel({ ctx, workspaceId }) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Main Master-Detail View
+// ---------------------------------------------------------------------------
+
 function makeNasPushView(ctx) {
   return function NasPushView({ workspace }) {
+    const icons = useLucideIcons();
     const [tab, setTab] = useState("push");
-    const [targetRoot, setTargetRoot] = useState("");
-    const [subpathFilter, setSubpathFilter] = useState("");
-    const [backupEnabled, setBackupEnabled] = useState(true);
-    const [customBackupDir, setCustomBackupDir] = useState("");
+    const [workspaces, setWorkspaces] = useState(() => ctx.host.workspaces.list());
+    const [rules, setRules] = useState([]);
     const [defaultBackupDir, setDefaultBackupDir] = useState("");
-    const [ignoreText, setIgnoreText] = useState("");
-    const [showAdvanced, setShowAdvanced] = useState(false);
+    const [activeRuleId, setActiveRuleId] = useState(() => {
+      try {
+        return localStorage.getItem(ACTIVE_RULE_STORAGE_KEY) || null;
+      } catch {
+        return null;
+      }
+    });
 
-    const [probe, setProbe] = useState(null);
-    const [probing, setProbing] = useState(false);
-    const [saving, setSaving] = useState(false);
+    const [probeMap, setProbeMap] = useState({});
+    const [probingAll, setProbingAll] = useState(false);
+
+    // Editor / Picker / Delete modals
+    const [editorState, setEditorState] = useState({ open: false, rule: null, prefillWorkspace: null });
+    const [pickerState, setPickerState] = useState({ open: false, rules: [], pendingAction: null });
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deleteClearBaseline, setDeleteClearBaseline] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+
+    // Workbench runtime state for active rule
     const [scanning, setScanning] = useState(false);
     const [pushing, setPushing] = useState(false);
     const [cancelling, setCancelling] = useState(false);
     const [progressText, setProgressText] = useState("");
     const [progressPct, setProgressPct] = useState(0);
-
     const [plan, setPlan] = useState(null);
     const [selected, setSelected] = useState(() => new Set());
     const [lastExec, setLastExec] = useState(null);
@@ -489,92 +1362,176 @@ function makeNasPushView(ctx) {
     const [confirmOpen, setConfirmOpen] = useState(false);
 
     const cancelRef = useRef(false);
-    const targetWrapRef = useRef(null);
     const consumedReqIdRef = useRef(0);
-
-    const isLocal = workspace?.sourceKind === "local";
-    const localWorkspaces = ctx.host.workspaces.list().filter((w) => w.sourceKind === "local");
-
-    const loadTarget = useCallback(async (wsId) => {
-      try {
-        const res = await ctx.host.call("rpc", "nasPush.getTarget", { workspaceId: wsId });
-        setDefaultBackupDir(res.defaultBackupDir || "");
-        if (res.target) {
-          setTargetRoot(res.target.targetRoot || "");
-          setSubpathFilter(res.target.subpathFilter || "");
-          setBackupEnabled(res.target.backupBeforeOverwrite !== false);
-          setCustomBackupDir(res.target.customBackupDir || "");
-          setIgnoreText((res.target.ignoreGlobs || []).join("\n"));
-          return res.target;
-        }
-        setTargetRoot("");
-        setSubpathFilter("");
-        setBackupEnabled(true);
-        setCustomBackupDir("");
-        setIgnoreText("");
-        return null;
-      } catch (err) {
-        ctx.host.toast("error", `读取推送目标失败: ${String(err)}`);
-        return null;
-      }
-    }, []);
+    const activeRuleIdRef = useRef(activeRuleId);
+    activeRuleIdRef.current = activeRuleId;
 
     useEffect(() => {
-      setPlan(null);
-      setSelected(new Set());
-      setProbe(null);
-      setLastExec(null);
-      if (workspace && workspace.sourceKind === "local") {
-        void loadTarget(workspace.id);
-      }
-    }, [workspace?.id, workspace?.sourceKind, loadTarget]);
+      const syncWs = () => setWorkspaces(ctx.host.workspaces.list());
+      const sub = ctx.host.workspaces.subscribe(syncWs);
+      return () => sub.dispose();
+    }, [ctx]);
 
-    const runPreview = useCallback(async (ws, opts) => {
-      const wsRoot = getWorkspaceRoot(ws);
-      if (!ws || !wsRoot) return;
-      setScanning(true);
-      setLastExec(null);
+    const localWorkspaces = useMemo(
+      () => workspaces.filter((w) => w.sourceKind === "local"),
+      [workspaces],
+    );
+
+    const selectRuleId = useCallback((nextId) => {
+      setActiveRuleId(nextId);
       try {
-        const res = await ctx.host.call("rpc", "nasPush.previewPush", {
-          workspaceId: ws.id,
-          workspaceRoot: wsRoot,
-          relPaths: opts?.relPaths ?? null,
-          strictHash: Boolean(opts?.strictHash),
-        });
-        setPlan(res);
-        const initSel = new Set();
-        for (const it of res.items || []) {
-          if (it.defaultSelected) initSel.add(it.relPath);
-        }
-        setSelected(initSel);
-        setTab("push");
-      } catch (err) {
-        ctx.host.toast("error", `预检失败: ${String(err)}`);
-      } finally {
-        setScanning(false);
-      }
+        if (nextId) localStorage.setItem(ACTIVE_RULE_STORAGE_KEY, nextId);
+        else localStorage.removeItem(ACTIVE_RULE_STORAGE_KEY);
+      } catch {}
     }, []);
+
+    const loadRules = useCallback(
+      async (opts) => {
+        const wsHints = ctx.host.workspaces
+          .list()
+          .filter((w) => w.sourceKind === "local")
+          .map((w) => ({ id: w.id, name: w.name, rootPath: getWorkspaceRoot(w) }));
+        try {
+          const res = await ctx.host.call("rpc", "nasPush.listRules", { workspaces: wsHints });
+          const list = Array.isArray(res?.rules) ? res.rules : [];
+          setRules(list);
+          setDefaultBackupDir(res?.defaultBackupDir || "");
+
+          const preferred = opts?.preferRuleId || activeRuleIdRef.current;
+          if (preferred && list.some((r) => r.id === preferred)) {
+            selectRuleId(preferred);
+          } else if (list.length > 0) {
+            const curWs = ctx.host.workspaces.list().find((w) => w.id === ctx.host.workspaces.activeId());
+            const wsMatch = curWs
+              ? list.find(
+                  (r) =>
+                    r.workspaceId === curWs.id ||
+                    (r.localRoot && normalizeComparePath(r.localRoot) === normalizeComparePath(getWorkspaceRoot(curWs))),
+                )
+              : null;
+            selectRuleId((wsMatch || list[0]).id);
+          } else {
+            selectRuleId(null);
+          }
+          return list;
+        } catch (err) {
+          ctx.host.toast("error", `读取推送规则失败: ${String(err)}`);
+          return [];
+        }
+      },
+      [ctx, selectRuleId],
+    );
+
+    useEffect(() => {
+      void loadRules();
+    }, [loadRules, localWorkspaces.length]);
+
+    const activeRule = useMemo(
+      () => rules.find((r) => r.id === activeRuleId) || null,
+      [rules, activeRuleId],
+    );
+
+    const activeProbe = activeRule ? probeMap[activeRule.id] : null;
+    const probingActive = activeProbe === "probing";
+
+    const planRef = useRef(null);
+    planRef.current = plan;
+
+    // Clear stale plan when switching active rule
+    useEffect(() => {
+      if (planRef.current && planRef.current.ruleId !== activeRuleId) {
+        setPlan(null);
+        setSelected(new Set());
+      }
+      setLastExec(null);
+    }, [activeRuleId]);
+
+    const runPreview = useCallback(
+      async (rule, opts) => {
+        if (!rule) return;
+        if (!rule.localRoot) {
+          ctx.host.toast("error", "该规则尚未设置本地源目录，请先点击「编辑规则」补充路径");
+          setEditorState({ open: true, rule, prefillWorkspace: null });
+          return;
+        }
+        setScanning(true);
+        setLastExec(null);
+        try {
+          const res = await ctx.host.call("rpc", "nasPush.previewPush", {
+            ruleId: rule.id,
+            relPaths: opts?.relPaths ?? null,
+            strictHash: Boolean(opts?.strictHash),
+          });
+          setPlan(res);
+          const initSel = new Set();
+          for (const it of res.items || []) {
+            if (it.defaultSelected) initSel.add(it.relPath);
+          }
+          setSelected(initSel);
+          setTab("push");
+        } catch (err) {
+          ctx.host.toast("error", `预检失败: ${String(err)}`);
+        } finally {
+          setScanning(false);
+        }
+      },
+      [ctx],
+    );
 
     const runPreviewRef = useRef(runPreview);
     runPreviewRef.current = runPreview;
+    const loadRulesRef = useRef(loadRules);
+    loadRulesRef.current = loadRules;
 
+    // Consume pending intents from Gallery toolbar / single-file context menu
     useEffect(() => {
       const consume = (incoming) => {
         const req = incoming ?? peekPending();
         if (!req || req.requestId <= consumedReqIdRef.current) return;
         consumedReqIdRef.current = req.requestId;
         void (async () => {
-          const targetWs = ctx.host.workspaces.list().find((w) => w.id === req.workspaceId);
-          const target = await loadTarget(req.workspaceId);
-          if (!target) {
+          const allWs = ctx.host.workspaces.list();
+          const targetWs = allWs.find((w) => w.id === req.workspaceId) || null;
+          const targetWsRootNorm = targetWs ? normalizeComparePath(getWorkspaceRoot(targetWs)) : "";
+          const latestRules = await loadRulesRef.current();
+
+          let matched = latestRules.filter(
+            (r) =>
+              r.workspaceId === req.workspaceId ||
+              (targetWsRootNorm && r.localRoot && normalizeComparePath(r.localRoot) === targetWsRootNorm),
+          );
+          if (req.kind === "push_asset" && req.relPath && matched.length > 1) {
+            const scoped = matched.filter((r) => inSubpathFilter(req.relPath, r.subpathFilter));
+            if (scoped.length > 0) matched = scoped;
+          }
+
+          if (matched.length === 0) {
             setTab("push");
-            targetWrapRef.current?.querySelector("input")?.focus();
-            ctx.host.toast("info", "请先绑定该本地工作区的目标 NAS 目录后再推送");
-          } else if (targetWs) {
+            setEditorState({ open: true, rule: null, prefillWorkspace: targetWs });
+            ctx.host.toast(
+              "info",
+              targetWs
+                ? `请先为「${targetWs.name}」配置一条目标 NAS 推送规则`
+                : "请先新建一条 NAS 推送规则",
+            );
+          } else if (matched.length === 1) {
+            selectRuleId(matched[0].id);
+            setTab("push");
             await runPreviewRef.current(
-              targetWs,
+              matched[0],
               req.kind === "push_asset" && req.relPath ? { relPaths: [req.relPath] } : undefined,
             );
+          } else {
+            setTab("push");
+            setPickerState({
+              open: true,
+              rules: matched,
+              pendingAction: {
+                kind: req.kind,
+                workspace: targetWs,
+                relPaths: req.kind === "push_asset" && req.relPath ? [req.relPath] : null,
+              },
+            });
           }
           ackPending(req.requestId);
         })();
@@ -582,11 +1539,55 @@ function makeNasPushView(ctx) {
       const d = ctx.host.events.on(PENDING_EVENT, (req) => consume(req));
       consume();
       return () => d.dispose();
-    }, [ctx, loadTarget]);
+    }, [ctx, selectRuleId]);
+
+    const probeOneRule = useCallback(
+      async (rule, quiet) => {
+        if (!rule?.targetRoot) return null;
+        setProbeMap((prev) => ({ ...prev, [rule.id]: "probing" }));
+        try {
+          const res = await ctx.host.call("rpc", "nasPush.checkWritable", { path: rule.targetRoot });
+          setProbeMap((prev) => ({ ...prev, [rule.id]: res }));
+          if (!quiet) {
+            ctx.host.toast(
+              res.writable ? "success" : "error",
+              res.writable
+                ? (res.exists ? `「${rule.name}」可写 (${res.latencyMs}ms)` : `「${rule.name}」祖先目录可写 (${res.latencyMs}ms)`)
+                : (res.error || "目标不可写"),
+            );
+          }
+          return res;
+        } catch (err) {
+          const fail = { writable: false, online: false, exists: false, latencyMs: 0, error: String(err) };
+          setProbeMap((prev) => ({ ...prev, [rule.id]: fail }));
+          if (!quiet) ctx.host.toast("error", `探活失败: ${String(err)}`);
+          return fail;
+        }
+      },
+      [ctx],
+    );
+
+    const handleProbeAll = async () => {
+      if (rules.length === 0 || probingAll) return;
+      setProbingAll(true);
+      let okCount = 0;
+      try {
+        for (const r of rules) {
+          const res = await probeOneRule(r, true);
+          if (res?.writable) okCount++;
+        }
+        ctx.host.toast(
+          okCount === rules.length ? "success" : "info",
+          `全部探活完成：${okCount} / ${rules.length} 条规则可写`,
+        );
+      } finally {
+        setProbingAll(false);
+      }
+    };
 
     const selectedItems = useMemo(
-      () => (plan ? plan.items.filter((i) => selected.has(i.relPath)) : []),
-      [plan, selected],
+      () => (plan && activeRule && plan.ruleId === activeRule.id ? plan.items.filter((i) => selected.has(i.relPath)) : []),
+      [plan, activeRule, selected],
     );
     const selectedBytes = useMemo(
       () => selectedItems.reduce((acc, it) => acc + (it.localSizeBytes || 0), 0),
@@ -601,51 +1602,9 @@ function makeNasPushView(ctx) {
       [selectedItems],
     );
 
-    const handleProbe = async () => {
-      if (!targetRoot.trim()) return;
-      setProbing(true);
-      try {
-        const res = await ctx.host.call("rpc", "nasPush.checkWritable", { path: targetRoot.trim() });
-        setProbe(res);
-        ctx.host.toast(
-          res.writable ? "success" : "error",
-          res.writable
-            ? (res.exists ? `目标可写 (${res.latencyMs}ms)` : "目录尚未创建，但祖先目录可写")
-            : (res.error || "目标不可写"),
-        );
-      } catch (err) {
-        ctx.host.toast("error", `探活失败: ${String(err)}`);
-      } finally {
-        setProbing(false);
-      }
-    };
-
-    const handleSaveTarget = async () => {
-      if (!workspace) return;
-      setSaving(true);
-      try {
-        await ctx.host.call("rpc", "nasPush.saveTarget", {
-          workspaceId: workspace.id,
-          workspaceRoot: getWorkspaceRoot(workspace),
-          targetRoot: targetRoot.trim(),
-          subpathFilter: subpathFilter.trim(),
-          backupBeforeOverwrite: backupEnabled,
-          customBackupDir: customBackupDir.trim(),
-          ignoreGlobs: ignoreText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
-        });
-        ctx.host.toast("success", "推送目标配置已保存");
-        await loadTarget(workspace.id);
-      } catch (err) {
-        ctx.host.toast("error", `保存配置失败: ${String(err)}`);
-      } finally {
-        setSaving(false);
-      }
-    };
-
     const executePushNow = async () => {
-      if (!workspace || selectedItems.length === 0) return;
+      if (!activeRule || selectedItems.length === 0) return;
       setConfirmOpen(false);
-      const wsRoot = getWorkspaceRoot(workspace);
       const startedAt = Date.now();
       cancelRef.current = false;
       setPushing(true);
@@ -656,11 +1615,9 @@ function makeNasPushView(ctx) {
       let runId = null;
       try {
         const started = await ctx.host.call("rpc", "nasPush.beginRun", {
-          workspaceId: workspace.id,
-          workspaceName: workspace.name,
-          workspaceRoot: wsRoot,
+          ruleId: activeRule.id,
           triggerKind: selectedItems.length === 1 ? "manual_single" : "manual_batch",
-          backupBeforeOverwrite: backupEnabled,
+          backupBeforeOverwrite: activeRule.backupBeforeOverwrite !== false,
         });
         runId = started.runId;
 
@@ -677,8 +1634,7 @@ function makeNasPushView(ctx) {
           setProgressText(`[${i + 1}/${selectedItems.length}] ${it.relPath}`);
           await ctx.host.call("rpc", "nasPush.pushOneFile", {
             runId,
-            workspaceId: workspace.id,
-            workspaceRoot: wsRoot,
+            ruleId: activeRule.id,
             item: {
               relPath: it.relPath,
               allowOverwriteConflict: isRisky(it.status) || it.caseMismatchKind === "filename",
@@ -707,7 +1663,8 @@ function makeNasPushView(ctx) {
           fin.failedCount > 0 ? "error" : "success",
           `推送结束：新增 ${fin.addedCount} · 更新 ${fin.updatedCount} · 阻断 ${fin.conflictBlockedCount} · 失败 ${fin.failedCount}`,
         );
-        await runPreview(workspace);
+        await loadRules({ preferRuleId: activeRule.id });
+        await runPreview(activeRule);
       } catch (err) {
         ctx.host.toast("error", `执行推送失败: ${String(err)}`);
       } finally {
@@ -718,12 +1675,18 @@ function makeNasPushView(ctx) {
     };
 
     const handleCompare = async (item) => {
-      if (!workspace) return;
+      if (!activeRule) return;
       setComparingPath(item.relPath);
       try {
+        const localNorm = normalizeComparePath(activeRule.localRoot);
+        const registeredWs = localWorkspaces.find(
+          (w) =>
+            (activeRule.workspaceId && w.id === activeRule.workspaceId && normalizeComparePath(getWorkspaceRoot(w)) === localNorm) ||
+            normalizeComparePath(getWorkspaceRoot(w)) === localNorm,
+        );
         const res = await ctx.host.call("rpc", "nasPush.prepareCompare", {
-          workspaceId: workspace.id,
-          workspaceRoot: getWorkspaceRoot(workspace),
+          ruleId: activeRule.id,
+          registeredWorkspaceId: registeredWs ? registeredWs.id : "",
           relPath: item.relPath,
           remoteRelPath: item.caseMismatchRemotePath ?? null,
         });
@@ -745,6 +1708,36 @@ function makeNasPushView(ctx) {
       }
     };
 
+    const handleConfirmDelete = async () => {
+      if (!deleteTarget) return;
+      setDeleting(true);
+      try {
+        await ctx.host.call("rpc", "nasPush.removeRule", {
+          ruleId: deleteTarget.id,
+          clearBaseline: deleteClearBaseline,
+        });
+        ctx.host.toast("success", `已删除规则「${deleteTarget.name}」`);
+        const wasActive = deleteTarget.id === activeRuleId;
+        setDeleteTarget(null);
+        setDeleteClearBaseline(false);
+        if (wasActive) {
+          setPlan(null);
+          setSelected(new Set());
+          setLastExec(null);
+        }
+        await loadRules();
+      } catch (err) {
+        ctx.host.toast("error", `删除规则失败: ${String(err)}`);
+      } finally {
+        setDeleting(false);
+      }
+    };
+
+    const activePlan = plan && activeRule && plan.ruleId === activeRule.id ? plan : null;
+    const PencilIcon = icons?.Pencil;
+    const ActivityIcon = icons?.Activity;
+    const PlusIcon = icons?.Plus;
+
     return h(
       "div",
       { className: "h-full flex flex-col bg-vx-ground text-vx-ink" },
@@ -754,8 +1747,8 @@ function makeNasPushView(ctx) {
           null,
           h("span", { className: "vx-mono text-[10px] px-1.5 py-0.5 rounded-[4px] bg-vx-studio/15 text-vx-studio font-semibold" }, "PUSH"),
           h("span", { className: "vx-display text-[13px] font-semibold" }, "NAS 推送"),
-          workspace && h("span", { className: "text-[11.5px] text-vx-ink-muted truncate" }, `· ${workspace.name} (${workspace.sourceKind})`),
-          h("span", { className: "vx-mono text-[10px] px-1.5 py-0.5 rounded-[4px] border border-vx-line text-vx-ink-muted" }, "Sidecar .vpkg"),
+          activeRule && h("span", { className: "text-[11.5px] text-vx-ink-muted truncate max-w-[320px]" }, `· ${activeRule.name}`),
+          h("span", { className: "vx-mono text-[10px] px-1.5 py-0.5 rounded-[4px] border border-vx-line text-vx-ink-muted" }, `多规则 v2.1`),
         ),
         right: h(SegmentedControl, {
           value: tab,
@@ -766,221 +1759,323 @@ function makeNasPushView(ctx) {
           ],
         }),
       }),
-      tab === "history"
-        ? h(PushHistoryPanel, { ctx, workspaceId: isLocal ? workspace?.id : null })
-        : !isLocal
-          ? h(EmptyState, {
-              icon: h("span", { className: "vx-mono text-[11px] font-bold" }, "NAS"),
-              title: "请选择本地目录工作区",
-              description: "NAS 推送仅支持从本地目录工作区向目标 SMB/NAS 共享目录进行单向安全推送。",
-              action:
-                localWorkspaces.length > 0
-                  ? h(
-                      "div",
-                      { className: "flex items-center gap-2 flex-wrap justify-center" },
-                      localWorkspaces.map((ws) =>
-                        h(
-                          Button,
-                          { key: ws.id, variant: "secondary", size: "sm", onClick: () => ctx.host.workspaces.setActive(ws.id) },
-                          `切换到 ${ws.name}`,
-                        ),
-                      ),
-                    )
-                  : undefined,
-            })
-          : h(
-              React.Fragment,
-              null,
-              h(
-                "div",
-                { className: "px-4 py-3 border-b border-vx-line bg-vx-surface flex flex-col gap-2.5 shrink-0" },
-                h(
-                  "div",
-                  { className: "flex items-center gap-2 flex-wrap" },
-                  h("span", { className: "text-[11.5px] text-vx-ink-soft shrink-0" }, "目标 NAS 目录"),
-                  h(
-                    "div",
-                    { ref: targetWrapRef, className: "flex-1 min-w-[260px] flex" },
-                    h(Input, {
-                      value: targetRoot,
-                      onChange: (e) => setTargetRoot(e.target.value),
-                      placeholder: "\\\\192.168.1.10\\ArtVault\\UI_Delivery",
-                      className: "w-full vx-mono text-[11.5px]",
-                    }),
-                  ),
-                  h(
+      h(
+        "div",
+        { className: "flex-1 min-h-0 flex" },
+        h(RuleSidebar, {
+          rules,
+          activeRuleId,
+          probeMap,
+          probingAll,
+          pushing,
+          icons,
+          onSelect: (id) => {
+            if (pushing && id !== activeRuleId) {
+              ctx.host.toast("info", "当前正在推送，请等待完成或取消后再切换规则");
+              return;
+            }
+            selectRuleId(id);
+          },
+          onCreate: () => setEditorState({ open: true, rule: null, prefillWorkspace: null }),
+          onEdit: (rule) => setEditorState({ open: true, rule, prefillWorkspace: null }),
+          onDelete: (rule) => {
+            setDeleteClearBaseline(false);
+            setDeleteTarget(rule);
+          },
+          onProbeAll: () => void handleProbeAll(),
+        }),
+        h(
+          "div",
+          { className: "flex-1 min-w-0 min-h-0 flex flex-col bg-vx-ground" },
+          tab === "history"
+            ? h(PushHistoryPanel, { ctx, activeRule })
+            : !activeRule
+              ? h(EmptyState, {
+                  icon: h("span", { className: "vx-mono text-[11px] font-bold" }, "L→N"),
+                  title: "还没有配置 NAS 推送规则",
+                  description: "可配置多条「本地目录 → NAS 共享目录」安全推送规则，不依赖顶部当前工作区；同一本地目录也可推送至多个 NAS 目标或子目录。",
+                  action: h(
                     Button,
                     {
+                      variant: "studio",
                       size: "sm",
-                      variant: "secondary",
-                      onClick: async () => {
-                        const picked = await ctx.host.pickFolder("选择目标 NAS 目录");
-                        if (picked) setTargetRoot(picked);
-                      },
+                      icon: PlusIcon ? h(PlusIcon, { className: "w-3.5 h-3.5" }) : undefined,
+                      onClick: () => setEditorState({ open: true, rule: null, prefillWorkspace: workspace?.sourceKind === "local" ? workspace : null }),
                     },
-                    "选择",
+                    "新建推送规则",
                   ),
-                  h(
-                    Button,
-                    { size: "sm", variant: "secondary", disabled: probing || !targetRoot.trim(), onClick: () => void handleProbe() },
-                    probing ? "探活中…" : "可写探活",
-                  ),
-                  probe &&
-                    h(
-                      StatusPill,
-                      { tone: probe.writable ? "approved" : "rejected" },
-                      probe.writable
-                        ? (probe.exists ? `可写 ${probe.latencyMs}ms` : `祖先可写 ${probe.latencyMs}ms`)
-                        : "不可写",
-                    ),
-                ),
-                h(
-                  "div",
-                  { className: "flex items-center justify-between gap-3 flex-wrap" },
+                })
+              : h(
+                  React.Fragment,
+                  null,
+                  // Compact Rule Summary + Operations Header
                   h(
                     "div",
-                    { className: "flex items-center gap-4 flex-wrap" },
-                    h(Checkbox, { checked: backupEnabled, onChange: setBackupEnabled, label: "覆盖前自动备份到本地" }),
+                    { className: "px-4 py-2.5 border-b border-vx-line bg-vx-surface flex flex-col gap-2 shrink-0" },
                     h(
                       "div",
-                      { className: "flex items-center gap-1.5" },
-                      h("span", { className: "text-[11px] text-vx-ink-muted" }, "子目录过滤"),
-                      h(Input, {
-                        value: subpathFilter,
-                        onChange: (e) => setSubpathFilter(e.target.value),
-                        placeholder: "留空=整个工作区",
-                        className: "w-[150px] h-6 text-[11px] vx-mono",
-                      }),
-                    ),
-                    h(
-                      "button",
-                      {
-                        type: "button",
-                        onClick: () => setShowAdvanced((v) => !v),
-                        className: "text-[11px] text-vx-studio hover:underline cursor-pointer",
-                      },
-                      showAdvanced ? "收起高级设置" : "备份目录与忽略规则",
-                    ),
-                  ),
-                  h(
-                    "div",
-                    { className: "flex items-center gap-2" },
-                    h(Button, { size: "sm", variant: "secondary", disabled: saving || pushing, onClick: () => void handleSaveTarget() }, saving ? "保存中…" : "保存配置"),
-                    h(Button, { size: "sm", variant: "secondary", disabled: scanning || pushing, onClick: () => workspace && void runPreview(workspace, { strictHash: false }) }, scanning ? "预检中…" : "预检变更"),
-                    h(Button, { size: "sm", variant: "secondary", disabled: scanning || pushing, onClick: () => workspace && void runPreview(workspace, { strictHash: true }) }, "严格校验"),
-                    h(
-                      Button,
-                      {
-                        size: "sm",
-                        variant: "studio",
-                        disabled: pushing || scanning || selectedItems.length === 0,
-                        onClick: () => { if (riskySelected.length > 0) setConfirmOpen(true); else void executePushNow(); },
-                      },
-                      `执行推送 (${selectedItems.length})`,
-                    ),
-                  ),
-                ),
-                showAdvanced &&
-                  h(
-                    "div",
-                    { className: "pt-2 border-t border-vx-line/60 grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]" },
-                    h(
-                      "div",
-                      { className: "flex flex-col gap-1" },
-                      h("span", { className: "text-vx-ink-muted" }, `自定义本地备份目录（留空=默认：${defaultBackupDir || "插件 .data/backups"}）`),
-                      h(Input, {
-                        value: customBackupDir,
-                        onChange: (e) => setCustomBackupDir(e.target.value),
-                        placeholder: "仅支持本地磁盘绝对路径",
-                        className: "h-6 vx-mono text-[11px]",
-                      }),
-                    ),
-                    h(
-                      "div",
-                      { className: "flex flex-col gap-1" },
-                      h("span", { className: "text-vx-ink-muted" }, "自定义忽略 Glob（每行一条，留空使用默认规则）"),
-                      h("textarea", {
-                        value: ignoreText,
-                        onChange: (e) => setIgnoreText(e.target.value),
-                        rows: 2,
-                        placeholder: "**/*.meta",
-                        className: "rounded-[6px] border border-vx-line bg-vx-ground px-2 py-1 vx-mono text-[11px] text-vx-ink outline-none",
-                      }),
-                    ),
-                  ),
-              ),
-              lastExec &&
-                h(
-                  "div",
-                  { className: "px-4 py-1.5 border-b border-vx-line bg-vx-elevated/50 text-[11px] vx-mono flex items-center justify-between gap-2 shrink-0" },
-                  h(
-                    "span",
-                    null,
-                    `上次推送 (${lastExec.status})：新增 ${lastExec.addedCount} · 更新 ${lastExec.updatedCount} · 阻断 ${lastExec.conflictBlockedCount} · 失败 ${lastExec.failedCount} · ${formatBytes(lastExec.totalBytesTransferred)} (${lastExec.durationMs}ms)`,
-                  ),
-                  h("span", { className: "text-vx-ink-muted" }, `一致性级别：${lastExec.commitGuarantee}`),
-                ),
-              plan
-                ? h(PushPlanTable, {
-                    plan,
-                    selected,
-                    busy: pushing || scanning,
-                    comparingPath,
-                    onToggleItem: (rel, next) => {
-                      setSelected((prev) => {
-                        const copy = new Set(prev);
-                        if (next) copy.add(rel);
-                        else copy.delete(rel);
-                        return copy;
-                      });
-                    },
-                    onSelectSafe: () => {
-                      const next = new Set();
-                      for (const it of plan.items) {
-                        if (it.defaultSelected) next.add(it.relPath);
-                      }
-                      setSelected(next);
-                    },
-                    onClearSelection: () => setSelected(new Set()),
-                    onCompare: (it) => void handleCompare(it),
-                  })
-                : h(EmptyState, {
-                    icon: h("span", { className: "vx-mono text-[11px] font-bold" }, "NAS"),
-                    title: "尚未执行预检",
-                    description: "保存目标 NAS 目录后，点击「预检变更」查看三方基线差异、远端领先与冲突清单。",
-                  }),
-              h(
-                "div",
-                { className: "h-9 px-4 border-t border-vx-line-strong bg-vx-rail flex items-center justify-between gap-3 text-[11.5px] shrink-0" },
-                h(
-                  "div",
-                  { className: "flex items-center gap-3 min-w-0 flex-1" },
-                  pushing
-                    ? h(
-                        React.Fragment,
-                        null,
+                      { className: "flex items-center justify-between gap-3 flex-wrap" },
+                      h(
+                        "div",
+                        { className: "min-w-0 flex-1 flex flex-col gap-1" },
                         h(
                           "div",
-                          { className: "w-[140px] h-1.5 rounded-full bg-vx-surface overflow-hidden shrink-0" },
-                          h("div", { className: "h-full bg-vx-studio transition-[width] duration-150", style: { width: `${progressPct}%` } }),
+                          { className: "flex items-center gap-2 flex-wrap" },
+                          h("span", { className: "vx-display text-[13px] font-semibold text-vx-ink truncate" }, activeRule.name),
+                          activeRule.subpathFilter &&
+                            h(StatusPill, { tone: "synced" }, `子目录 /${activeRule.subpathFilter}`),
+                          h(
+                            StatusPill,
+                            { tone: activeRule.backupBeforeOverwrite !== false ? "neutral" : "pending" },
+                            activeRule.backupBeforeOverwrite !== false
+                              ? (activeRule.customBackupDir ? "覆盖前备份 · 自定义目录" : "覆盖前自动备份")
+                              : "覆盖前备份已关闭",
+                          ),
+                          activeProbe &&
+                            typeof activeProbe === "object" &&
+                            h(
+                              StatusPill,
+                              { tone: activeProbe.writable ? "approved" : "rejected" },
+                              activeProbe.writable
+                                ? (activeProbe.exists ? `可写 ${activeProbe.latencyMs}ms` : `祖先可写 ${activeProbe.latencyMs}ms`)
+                                : "不可写",
+                            ),
                         ),
-                        h("span", { className: "vx-mono text-vx-ink-soft truncate" }, cancelling ? "正在中止（当前文件完成后停止）…" : `${progressPct}% · ${progressText}`),
+                        h(
+                          "div",
+                          { className: "vx-mono text-[11px] text-vx-ink-muted flex items-center gap-1.5 min-w-0 flex-wrap" },
+                          h("span", { className: "text-vx-ink-soft truncate max-w-[44%]", title: activeRule.localRoot }, activeRule.localRoot || "（未设置本地目录）"),
+                          h("span", { className: "text-vx-studio shrink-0" }, "→"),
+                          h("span", { className: "text-vx-ink-soft truncate max-w-[48%]", title: activeRule.targetRoot }, activeRule.targetRoot),
+                        ),
+                      ),
+                      h(
+                        "div",
+                        { className: "flex items-center gap-1.5 shrink-0 flex-wrap" },
                         h(
                           Button,
                           {
                             size: "sm",
-                            variant: "danger",
-                            disabled: cancelling,
-                            onClick: () => { cancelRef.current = true; setCancelling(true); },
+                            variant: "ghost",
+                            disabled: pushing,
+                            icon: PencilIcon ? h(PencilIcon, { className: "w-3.5 h-3.5" }) : undefined,
+                            onClick: () => setEditorState({ open: true, rule: activeRule, prefillWorkspace: null }),
                           },
-                          cancelling ? "正在中止…" : "取消",
+                          "编辑规则",
                         ),
-                      )
-                    : h("span", { className: "text-vx-ink-muted" }, "默认不删除 NAS 文件 · 临时文件原子替换 · 覆盖前强制远端 SHA-256 校验"),
+                        h(
+                          Button,
+                          {
+                            size: "sm",
+                            variant: "secondary",
+                            disabled: probingActive || pushing,
+                            icon: ActivityIcon ? h(ActivityIcon, { className: "w-3.5 h-3.5" }) : undefined,
+                            onClick: () => void probeOneRule(activeRule, false),
+                          },
+                          probingActive ? "探活中…" : "可写探活",
+                        ),
+                        h(
+                          Button,
+                          {
+                            size: "sm",
+                            variant: "secondary",
+                            disabled: scanning || pushing || !activeRule.localRoot,
+                            onClick: () => void runPreview(activeRule, { strictHash: false }),
+                          },
+                          scanning ? "预检中…" : "预检变更",
+                        ),
+                        h(
+                          Button,
+                          {
+                            size: "sm",
+                            variant: "secondary",
+                            disabled: scanning || pushing || !activeRule.localRoot,
+                            onClick: () => void runPreview(activeRule, { strictHash: true }),
+                          },
+                          "严格校验",
+                        ),
+                        h(
+                          Button,
+                          {
+                            size: "sm",
+                            variant: "studio",
+                            disabled: pushing || scanning || selectedItems.length === 0,
+                            onClick: () => {
+                              if (riskySelected.length > 0) setConfirmOpen(true);
+                              else void executePushNow();
+                            },
+                          },
+                          `执行推送 (${selectedItems.length})`,
+                        ),
+                      ),
+                    ),
+                    !activeRule.localRoot &&
+                      h(
+                        "div",
+                        { className: "rounded-[6px] border border-vx-warn/40 bg-vx-warn/10 px-3 py-1.5 text-[11px] text-vx-warn flex items-center justify-between gap-2" },
+                        h("span", null, "该规则关联的本地工作区已被移除，请点击「编辑规则」补充本地源目录路径。"),
+                        h(Button, { size: "sm", variant: "secondary", onClick: () => setEditorState({ open: true, rule: activeRule, prefillWorkspace: null }) }, "去补充"),
+                      ),
+                    activeProbe &&
+                      typeof activeProbe === "object" &&
+                      !activeProbe.writable &&
+                      activeProbe.error &&
+                      h("div", { className: "text-[11px] text-[#fca5a5] break-all" }, `探活失败：${activeProbe.error}`),
+                  ),
+                  lastExec &&
+                    h(
+                      "div",
+                      { className: "px-4 py-1.5 border-b border-vx-line bg-vx-elevated/50 text-[11px] vx-mono flex items-center justify-between gap-2 shrink-0 flex-wrap" },
+                      h(
+                        "span",
+                        null,
+                        `上次推送 (${lastExec.status})：新增 ${lastExec.addedCount} · 更新 ${lastExec.updatedCount} · 阻断 ${lastExec.conflictBlockedCount} · 失败 ${lastExec.failedCount} · ${formatBytes(lastExec.totalBytesTransferred)} (${lastExec.durationMs}ms)`,
+                      ),
+                      h("span", { className: "text-vx-ink-muted" }, `一致性级别：${lastExec.commitGuarantee}`),
+                    ),
+                  activePlan
+                    ? h(PushPlanTable, {
+                        plan: activePlan,
+                        selected,
+                        busy: pushing || scanning,
+                        comparingPath,
+                        onToggleItem: (rel, next) => {
+                          setSelected((prev) => {
+                            const copy = new Set(prev);
+                            if (next) copy.add(rel);
+                            else copy.delete(rel);
+                            return copy;
+                          });
+                        },
+                        onSelectSafe: () => {
+                          const next = new Set();
+                          for (const it of activePlan.items) {
+                            if (it.defaultSelected) next.add(it.relPath);
+                          }
+                          setSelected(next);
+                        },
+                        onClearSelection: () => setSelected(new Set()),
+                        onCompare: (it) => void handleCompare(it),
+                      })
+                    : h(EmptyState, {
+                        icon: h("span", { className: "vx-mono text-[11px] font-bold" }, "DIFF"),
+                        title: `准备预检「${activeRule.name}」`,
+                        description: "点击右上角「预检变更」查看三方基线差异、远端领先与冲突清单，确认勾选后再安全推送。",
+                        action: h(
+                          Button,
+                          {
+                            variant: "secondary",
+                            size: "sm",
+                            disabled: scanning || !activeRule.localRoot,
+                            onClick: () => void runPreview(activeRule, { strictHash: false }),
+                          },
+                          scanning ? "预检中…" : "立即预检变更",
+                        ),
+                      }),
+                  h(
+                    "div",
+                    { className: "h-9 px-4 border-t border-vx-line-strong bg-vx-rail flex items-center justify-between gap-3 text-[11.5px] shrink-0" },
+                    h(
+                      "div",
+                      { className: "flex items-center gap-3 min-w-0 flex-1" },
+                      pushing
+                        ? h(
+                            React.Fragment,
+                            null,
+                            h(
+                              "div",
+                              { className: "w-[140px] h-1.5 rounded-full bg-vx-surface overflow-hidden shrink-0" },
+                              h("div", { className: "h-full bg-vx-studio transition-[width] duration-150", style: { width: `${progressPct}%` } }),
+                            ),
+                            h("span", { className: "vx-mono text-vx-ink-soft truncate" }, cancelling ? "正在中止（当前文件完成后停止）…" : `${progressPct}% · ${progressText}`),
+                            h(
+                              Button,
+                              {
+                                size: "sm",
+                                variant: "danger",
+                                disabled: cancelling,
+                                onClick: () => {
+                                  cancelRef.current = true;
+                                  setCancelling(true);
+                                },
+                              },
+                              cancelling ? "正在中止…" : "取消",
+                            ),
+                          )
+                        : h("span", { className: "text-vx-ink-muted truncate" }, "默认不删除 NAS 文件 · 临时文件原子替换 · 覆盖前强制远端 SHA-256 校验"),
+                    ),
+                    h("div", { className: "vx-mono text-vx-ink-soft shrink-0" }, `已选 ${selectedItems.length} 项 · ${formatBytes(selectedBytes)}`),
+                  ),
                 ),
-                h("div", { className: "vx-mono text-vx-ink-soft shrink-0" }, `已选 ${selectedItems.length} 项 · ${formatBytes(selectedBytes)}`),
-              ),
+        ),
+      ),
+      // Modals
+      h(RuleEditorModal, {
+        open: editorState.open,
+        ctx,
+        initialRule: editorState.rule,
+        prefillWorkspace: editorState.prefillWorkspace,
+        localWorkspaces,
+        defaultBackupDir,
+        icons,
+        onClose: () => setEditorState({ open: false, rule: null, prefillWorkspace: null }),
+        onSaved: (savedRule, savedProbe) => {
+          setEditorState({ open: false, rule: null, prefillWorkspace: null });
+          if (savedProbe) {
+            setProbeMap((prev) => ({ ...prev, [savedRule.id]: savedProbe }));
+          }
+          setPlan(null);
+          setSelected(new Set());
+          void loadRules({ preferRuleId: savedRule.id });
+        },
+      }),
+      h(RulePickerModal, {
+        open: pickerState.open,
+        title: "选择目标推送规则",
+        description: pickerState.pendingAction?.relPaths
+          ? `该本地目录配置了多条规则，请选择要将 ${pickerState.pendingAction.relPaths[0]} 推送到哪一条：`
+          : "该本地工作区配置了多条 NAS 推送规则，请选择要预检的目标规则：",
+        rules: pickerState.rules,
+        onCancel: () => setPickerState({ open: false, rules: [], pendingAction: null }),
+        onCreateNew: () => {
+          const ws = pickerState.pendingAction?.workspace || null;
+          setPickerState({ open: false, rules: [], pendingAction: null });
+          setEditorState({ open: true, rule: null, prefillWorkspace: ws });
+        },
+        onSelect: (chosen) => {
+          const relPaths = pickerState.pendingAction?.relPaths || null;
+          setPickerState({ open: false, rules: [], pendingAction: null });
+          selectRuleId(chosen.id);
+          void runPreview(chosen, relPaths ? { relPaths } : undefined);
+        },
+      }),
+      h(ConfirmDialog, {
+        open: deleteTarget !== null,
+        title: `删除推送规则「${deleteTarget?.name || ""}」`,
+        danger: true,
+        busy: deleting,
+        confirmText: deleting ? "删除中…" : "确认删除",
+        description: h(
+          "div",
+          { className: "flex flex-col gap-2.5" },
+          h("div", null, "仅移除此推送规则配置，不会删除本地源目录、NAS 远端文件或已有本地备份批次。"),
+          deleteTarget &&
+            h(
+              "div",
+              { className: "vx-mono text-[11px] text-vx-ink-muted rounded-[6px] bg-vx-ground border border-vx-line px-2.5 py-2 break-all" },
+              `${deleteTarget.localRoot || "—"} → ${deleteTarget.targetRoot}`,
             ),
+          h(Checkbox, {
+            checked: deleteClearBaseline,
+            onChange: setDeleteClearBaseline,
+            label: "同时清除该规则的三方同步基线记录",
+          }),
+        ),
+        onCancel: () => {
+          if (!deleting) setDeleteTarget(null);
+        },
+        onConfirm: () => void handleConfirmDelete(),
+      }),
       h(ConfirmDialog, {
         open: confirmOpen,
         title: "确认强制覆盖需关注文件",
@@ -994,9 +2089,9 @@ function makeNasPushView(ctx) {
             h("div", { className: "text-[#fca5a5] font-medium" }, `包含 ${remoteAheadSelectedCount} 个仅远端更新的文件，强制推送将把同事的最新版本回退为你的旧版。`),
           h(
             "div",
-            { className: backupEnabled ? "text-vx-ink-soft" : "text-[#fca5a5] font-medium" },
-            backupEnabled
-              ? `已开启覆盖前本地备份（根目录：${customBackupDir.trim() || defaultBackupDir}）`
+            { className: activeRule?.backupBeforeOverwrite !== false ? "text-vx-ink-soft" : "text-[#fca5a5] font-medium" },
+            activeRule?.backupBeforeOverwrite !== false
+              ? `已开启覆盖前本地备份（根目录：${activeRule?.customBackupDir || defaultBackupDir}）`
               : "警告：当前已关闭本地备份，覆盖后旧版文件将不可恢复！",
           ),
           h("div", { className: "text-[11px] text-vx-ink-muted border-t border-vx-line pt-2" }, "裸 SMB 共享无服务端原子锁，若其他同事在重命名瞬间同时写入仍存在极窄竞态窗口，建议保持本地备份开启。"),
@@ -1050,7 +2145,6 @@ export default {
       const payload = raw;
       if (!payload?.workspaceId) return;
       const req = enqueuePending("preview_workspace", payload.workspaceId);
-      ctx.host.workspaces.setActive(payload.workspaceId);
       ctx.host.focusView("nas-push");
       ctx.host.events.emit(PENDING_EVENT, req);
     });
@@ -1059,7 +2153,6 @@ export default {
       const payload = raw;
       if (!payload?.workspaceId || !payload?.relPath) return;
       const req = enqueuePending("push_asset", payload.workspaceId, payload.relPath);
-      ctx.host.workspaces.setActive(payload.workspaceId);
       ctx.host.focusView("nas-push");
       ctx.host.events.emit(PENDING_EVENT, req);
     });
@@ -1099,7 +2192,7 @@ export default {
 
     ctx.registerCommand({
       id: "nasPush.open",
-      title: "NAS 推送：打开本地推送工作台",
+      title: "NAS 推送：打开多规则推送工作台",
       category: "NAS Push",
       run: () => ctx.host.focusView("nas-push"),
     });
@@ -1111,7 +2204,7 @@ export default {
       run: async () => {
         const wsId = ctx.host.workspaces.activeId();
         if (!wsId) {
-          ctx.host.toast("info", "请先选择一个本地工作区");
+          ctx.host.focusView("nas-push");
           return;
         }
         await ctx.host.intents.invoke("nasPush.previewWorkspace", { workspaceId: wsId });
