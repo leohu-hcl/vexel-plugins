@@ -4,3 +4,5 @@ dist/
 Thumbs.db
 desktop.ini
 *.tmp
+plugins/viewer-spine/frontend/index.mjs
+plugins/viewer-spine/frontend/chunks/

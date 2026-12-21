@@ -27,6 +27,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "npm"
+
+      - name: Install build dependencies
+        run: npm ci
 
       - name: Build .vpkg packages and marketplace-index.json
         run: node scripts/build-marketplace.mjs

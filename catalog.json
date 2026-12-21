@@ -1,7 +1,7 @@
 {
-  "name": "Vexel 插件源（leohu-hcl）",
+  "name": "Vexel 官方插件源（leohu-hcl）",
   "baseUrl": "https://leohu-hcl.github.io/vexel-plugins",
-  "description": "面向 Vexel 桌面端的官方/个人 .vpkg 插件静态索引源，由 GitHub Actions 自动打包并发布到 GitHub Pages。",
+  "description": "面向 Vexel 桌面端的官方外部 .vpkg 插件总仓与静态索引源，由 GitHub Actions 自动编译打包并发布到 GitHub Pages。",
   "sourceOnlyPlugins": [
     {
       "id": "vexel.workflow.nas-push",
@@ -9,7 +9,7 @@
       "version": "2.0.0",
       "tier": "built_in",
       "repoUrl": "https://github.com/leohu-hcl/vexel-plugin-nas-push",
-      "description": "原 Tier 0 官方内置插件源码归档；可直接安装的 Tier 2 Sidecar .vpkg 版（com.leohu.nas-push）已在本源上方列表发布。"
+      "description": "原 Tier 0 官方内置插件源码归档；可直接热安装和升级的 Tier 2 Sidecar .vpkg 版（com.leohu.nas-push）已在本源上方列表发布。"
     }
   ]
 }

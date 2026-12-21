@@ -6,6 +6,7 @@
  *   - Generates `dist/marketplace-index.json` with absolute HTTPS download URLs
  *   - Generates a static landing page `dist/index.html` for GitHub Pages
  */
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -47,9 +48,26 @@ function crc32(buf) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+const EXCLUDED_TOP_LEVEL = new Set([
+  "src",
+  "build.mjs",
+  "package.json",
+  "package-lock.json",
+  "tsconfig.json",
+  "README.md",
+]);
+
 function collectFiles(rootDir, curDir = rootDir, out = []) {
   for (const entry of fs.readdirSync(curDir, { withFileTypes: true })) {
-    if (entry.name === ".cache" || entry.name === "node_modules" || entry.name === ".git") {
+    if (
+      entry.name === ".cache" ||
+      entry.name === ".data" ||
+      entry.name === "node_modules" ||
+      entry.name === ".git"
+    ) {
+      continue;
+    }
+    if (curDir === rootDir && EXCLUDED_TOP_LEVEL.has(entry.name)) {
       continue;
     }
     const full = path.join(curDir, entry.name);
@@ -173,10 +191,22 @@ if (fs.existsSync(PLUGINS_DIR)) {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     validateExternalManifest(manifest, `plugins/${dirName}/manifest.json`);
 
+    const buildScript = path.join(dirPath, "build.mjs");
+    if (fs.existsSync(buildScript)) {
+      console.log(`[build] plugins/${dirName}/build.mjs`);
+      execFileSync(process.execPath, [buildScript], { cwd: dirPath, stdio: "inherit" });
+    }
+
     if (manifest.frontend?.entry) {
       const entryPath = path.join(dirPath, manifest.frontend.entry);
       if (!fs.existsSync(entryPath)) {
         throw new Error(`plugins/${dirName}: frontend.entry not found: ${manifest.frontend.entry}`);
+      }
+    }
+    if (manifest.frontend?.style) {
+      const stylePath = path.join(dirPath, manifest.frontend.style);
+      if (!fs.existsSync(stylePath)) {
+        throw new Error(`plugins/${dirName}: frontend.style not found: ${manifest.frontend.style}`);
       }
     }
     if (seenIds.has(manifest.id)) {

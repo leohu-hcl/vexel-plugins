@@ -1,0 +1,19 @@
+{
+  "name": "vexel-official-plugins",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Official Vexel external .vpkg plugins monorepo & static marketplace generator",
+  "scripts": {
+    "build": "node scripts/build-marketplace.mjs"
+  },
+  "dependencies": {
+    "spine-webgl-40": "npm:@esotericsoftware/spine-webgl@^4.0.31",
+    "spine-webgl-41": "npm:@esotericsoftware/spine-webgl@^4.1.56",
+    "spine-webgl-42": "npm:@esotericsoftware/spine-webgl@^4.2.121",
+    "spine-webgl-43": "npm:@esotericsoftware/spine-webgl@^4.3.14"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
