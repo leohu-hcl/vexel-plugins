@@ -1,0 +1,48 @@
+{
+  "id": "com.leohu.nas-push",
+  "name": "本地资产推送到 NAS",
+  "version": "2.0.0",
+  "apiVersion": "1.0",
+  "tier": "external_bridge",
+  "author": "leohu-hcl",
+  "description": "通过独立 JSON-RPC 2.0 Sidecar 实现本地工作区向 NAS/SMB 安全推送：可写探活、三方基线冲突与远端领先检测、4 模式视觉 Diff、覆盖前本地备份与原子写防半图。",
+  "frontend": {
+    "entry": "frontend/index.mjs"
+  },
+  "backend": {
+    "protocol": "jsonrpc-stdio",
+    "entry": {
+      "windows-x86_64": "backend/nas-push-sidecar.mjs",
+      "macos-aarch64": "backend/nas-push-sidecar.mjs",
+      "linux-x86_64": "backend/nas-push-sidecar.mjs",
+      "any": "backend/nas-push-sidecar.mjs"
+    },
+    "idleTimeoutSec": 180,
+    "provides": ["nasPush"]
+  },
+  "activationEvents": ["onStartup"],
+  "capabilities": [
+    "assets:read",
+    "fs:workspace-read",
+    "fs:workspace-write",
+    "image:primitives",
+    "process:sidecar",
+    "ui:toast"
+  ],
+  "tags": ["Tier 2 Sidecar", "NAS Sync", "Official"],
+  "contributes": {
+    "activityRail": [
+      { "id": "nas-push", "title": "NAS 推送", "shortLabel": "推送", "order": 40 }
+    ],
+    "toolbarActions": [
+      { "id": "nas-push.gallery-trigger", "scope": "gallery", "order": 30 }
+    ],
+    "assetActions": [
+      { "id": "nas-push.push-single", "title": "推送此文件到 NAS", "order": 30 }
+    ],
+    "commands": [
+      { "id": "nasPush.open", "title": "NAS 推送：打开本地推送工作台" },
+      { "id": "nasPush.previewCurrent", "title": "NAS 推送：预检当前本地工作区变更" }
+    ]
+  }
+}

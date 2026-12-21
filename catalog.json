@@ -5,11 +5,11 @@
   "sourceOnlyPlugins": [
     {
       "id": "vexel.workflow.nas-push",
-      "name": "本地资产推送到 NAS",
+      "name": "本地资产推送到 NAS（Tier 0 内置源码参考）",
       "version": "2.0.0",
       "tier": "built_in",
       "repoUrl": "https://github.com/leohu-hcl/vexel-plugin-nas-push",
-      "description": "Tier 0 官方内置插件源码（需合入 file-storage 主仓库编译，不支持从 .vpkg 市场热装）。"
+      "description": "原 Tier 0 官方内置插件源码归档；可直接安装的 Tier 2 Sidecar .vpkg 版（com.leohu.nas-push）已在本源上方列表发布。"
     }
   ]
 }
