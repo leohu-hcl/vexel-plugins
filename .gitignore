@@ -6,3 +6,4 @@ desktop.ini
 *.tmp
 plugins/viewer-spine/frontend/index.mjs
 plugins/viewer-spine/frontend/chunks/
+plugins/workflow-agent/frontend/index.mjs

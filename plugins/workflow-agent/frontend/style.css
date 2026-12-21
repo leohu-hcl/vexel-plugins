@@ -1,0 +1,14 @@
+/* Self-contained utility classes for workflow-agent (.vpkg) */
+.vx-agent-card-active {
+  border-color: var(--vx-studio, #38bdf8);
+  background-color: rgba(56, 189, 248, 0.14);
+}
+.vx-agent-link {
+  color: #67c2ff;
+}
+.vx-agent-console-body {
+  height: 170px;
+}
+.vx-agent-history-body {
+  max-height: 300px;
+}

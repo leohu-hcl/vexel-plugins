@@ -1,0 +1,52 @@
+import { makeAgentInspectorPanel } from "./AgentInspectorPanel";
+import { makeAgentWorkflowView } from "./AgentWorkflowView";
+import type { AgentIcons } from "./types";
+
+declare global {
+  interface Window {
+    __VEXEL_SHARED__?: {
+      loadIcons: () => Promise<AgentIcons>;
+    };
+  }
+}
+
+const workflowAgentPlugin = {
+  async activate(ctx: any) {
+    let icons: AgentIcons = {};
+    try {
+      const loaded = await window.__VEXEL_SHARED__?.loadIcons();
+      if (loaded) icons = loaded;
+    } catch {
+      // Fallback gracefully if icon chunk fails
+    }
+
+    const Bot = icons.Bot;
+    ctx.registerActivityRail({
+      id: "workflow-agent",
+      title: "AI 审图",
+      shortLabel: "AI",
+      roles: ["agent"],
+      handlesIntents: ["agent.openReview"],
+      icon: Bot ? <Bot className="w-4 h-4" /> : <span className="vx-mono text-[10px] font-bold">AI</span>,
+      order: 35,
+      renderView: makeAgentWorkflowView(ctx, icons),
+    });
+
+    ctx.registerInspectorPanel({
+      id: "workflow-agent.inspect",
+      title: "AI 审图",
+      order: 30,
+      when: (asset: any, workspace: any) => Boolean(asset && workspace),
+      Component: makeAgentInspectorPanel(ctx, icons),
+    });
+
+    ctx.registerCommand({
+      id: "workflow-agent.open",
+      title: "打开 AI Agent 多 CLI 联合审图与流监控台",
+      category: "AI Agent",
+      run: () => ctx.host.focusView("workflow-agent"),
+    });
+  },
+};
+
+export default workflowAgentPlugin;

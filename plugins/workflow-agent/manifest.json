@@ -1,0 +1,41 @@
+{
+  "id": "vexel.workflow.agent",
+  "name": "AI Agent 多 CLI 联合审图",
+  "version": "2.1.0",
+  "apiVersion": "1.0",
+  "tier": "external_bridge",
+  "author": "Vexel Official",
+  "description": "独立 Tier 2 Sidecar 插件：自动探测并无窗调度 agy / Codex / Claude Code / OMP / Pi 5 种本地 CLI，支持单图对比与整包目录联合审核、异步实时流监控控制台、即时中止与审核门禁回写。",
+  "frontend": {
+    "entry": "frontend/index.mjs",
+    "style": "frontend/style.css"
+  },
+  "backend": {
+    "protocol": "jsonrpc-stdio",
+    "entry": {
+      "windows-x86_64": "backend/agent-sidecar.mjs",
+      "macos-aarch64": "backend/agent-sidecar.mjs",
+      "linux-x86_64": "backend/agent-sidecar.mjs",
+      "any": "backend/agent-sidecar.mjs"
+    },
+    "idleTimeoutSec": 300,
+    "provides": ["agent"]
+  },
+  "activationEvents": ["onStartup"],
+  "capabilities": [
+    "assets:read",
+    "fs:workspace-read",
+    "process:sidecar",
+    "storage:plugin-kv",
+    "ui:toast"
+  ],
+  "tags": ["Tier 2 Sidecar", "Official", "AI Agent"],
+  "contributes": {
+    "activityRail": [
+      { "id": "workflow-agent", "title": "AI 审图", "shortLabel": "AI", "order": 35 }
+    ],
+    "commands": [
+      { "id": "workflow-agent.open", "title": "打开 AI Agent 多 CLI 联合审图与流监控台" }
+    ]
+  }
+}
