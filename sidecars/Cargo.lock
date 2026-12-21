@@ -2517,13 +2517,11 @@ version = "2.1.0"
 dependencies = [
  "chrono",
  "globset",
- "hex",
  "image",
  "rayon",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2",
  "uuid",
 ]
 
