@@ -1,10 +1,10 @@
 # vexel-plugins
 
-Vexel 桌面端的统一插件分发源（静态 `marketplace-index.json` + `.vpkg` 包托管），由 GitHub Actions 自动构建并部署至 GitHub Pages。
+Vexel 桌面端的**官方外部 `.vpkg` 插件总仓**与统一分发源（静态 `marketplace-index.json` + `.vpkg` 包托管），由 GitHub Actions 自动编译、打包并部署至 GitHub Pages。
 
-## 索引地址
+## 市场索引地址
 
-在 Vexel **插件管理器 → 插件市场索引** 中填入：
+Vexel 桌面端 **插件管理器 → 插件市场索引** 已默认预填此源，切入页签即自动拉取：
 
 ```text
 https://leohu-hcl.github.io/vexel-plugins/marketplace-index.json
@@ -12,57 +12,33 @@ https://leohu-hcl.github.io/vexel-plugins/marketplace-index.json
 
 浏览器预览页：https://leohu-hcl.github.io/vexel-plugins/
 
-## 后续新插件怎么部署到这里？
+## 已收录的官方插件（4 个）
 
-本源支持两种发布方式（且仅收录可热安装的 `external_esm` / `external_bridge` 插件；`built_in` 源码插件请登记在 `catalog.json` 的 `sourceOnlyPlugins`）：
+| 目录 | 插件 ID | 形态 | 说明 |
+| --- | --- | --- | --- |
+| `plugins/nas-push` | `com.leohu.nas-push` | Tier 2 Sidecar | 本地目录 → NAS/SMB 多规则主从安全推送工作台（三方基线冲突、4 模式视觉 Diff、覆盖前本地备份、原子写） |
+| `plugins/viewer-spine` | `vexel.viewer.spine` | Tier 1 ESM | Spine 3.8–4.3 WebGL 骨骼动画播放器（按版本懒加载 WebGL chunk + 内置 3.8 运行时） |
+| `plugins/workflow-agent` | `vexel.workflow.agent` | Tier 2 Sidecar | AI Agent 多 CLI（agy / Codex / Claude Code / OMP / Pi）异步流式联合审图与审核门禁回写 |
+| `plugins/tools-diagnostics` | `vexel.tools.diagnostics` | Tier 1 ESM | L3 插件沙箱自检面板（ErrorBoundary 局部降级与权限网关拦截验证） |
 
-### 方式一：直接放入本仓库 `plugins/` 目录（最简单）
+相关设计文档归档于 [`docs/`](./docs/)（不参与 `.vpkg` 打包）。
 
-1. 在 `plugins/<plugin-dir>/` 放置插件文件，至少包含：
-   - `manifest.json`（`apiVersion: "1.0"`、`tier: "external_esm"` 或 `"external_bridge"`、`capabilities`、`activationEvents`）
-   - `frontend/index.mjs`（以及可选 `backend/` Sidecar 文件）
-2. 提交并推送到 `main`。
-3. GitHub Actions 会自动：
-   - 校验 manifest 与入口文件；
-   - 打包为 `dist/packages/<plugin-dir>-<version>.vpkg` 并计算 SHA-256；
-   - 生成包含绝对 `https://` `downloadUrl` 的 `dist/marketplace-index.json`；
-   - 部署到 GitHub Pages。
+## 如何新增插件
 
-### 方式二：插件有独立 GitHub 仓库（通过 Release 分发）
+本仓支持两类 `.vpkg` 源码形态（统一放进 `plugins/<dir>/` 并推送到 `main`，GitHub Actions 自动构建发布）：
 
-1. 在该插件仓库的 GitHub Release 上传 `.vpkg` 产物并记录 SHA-256。
-2. 在本仓库 `external-plugins.json` 中新增条目（`downloadUrl` 必须是完整 `https://` 地址）：
-   ```json
-   {
-     "plugins": [
-       {
-         "id": "com.leohu.example",
-         "name": "示例插件",
-         "version": "1.0.0",
-         "tier": "external_esm",
-         "author": "leohu-hcl",
-         "description": "插件简介",
-         "capabilities": ["assets:read", "ui:toast"],
-         "downloadUrl": "https://github.com/leohu-hcl/vexel-plugin-example/releases/download/v1.0.0/example.vpkg",
-         "sha256": "<64-char hex>",
-         "tags": ["Tier 1 ESM"]
-       }
-     ]
-   }
-   ```
-3. 推送 `main`（或在独立插件仓库的 Release Workflow 中调用 `repository_dispatch` 事件 `publish-plugin` 触发重部署）。
+1. **零构建原生 ESM**（如 `nas-push`、`tools-diagnostics`）：直接提供 `manifest.json` + `frontend/index.mjs`（以及可选 `backend/*.mjs`），从 `window.__VEXEL_SHARED__` 解构 React / `@vexel/ui-kit` / `loadIcons`。
+2. **React + TypeScript + 第三方 npm 依赖**（如 `viewer-spine`、`workflow-agent`）：在插件目录下放 `src/` 和 `build.mjs`，复用 [`scripts/esbuild-vexel-shared.mjs`](./scripts/esbuild-vexel-shared.mjs) 将宿主共享依赖映射为外部单例，打包脚本会自动先执行 `build.mjs` 再打 `.vpkg`（自动排除 `src/`、`build.mjs`、`.data/`、`.cache/`）。
+3. **独立仓库插件**：若未来某插件需单独建仓发 Release，可在 [`external-plugins.json`](./external-plugins.json) 登记完整 `https://` `downloadUrl` 与 `sha256`。
 
-## 本地预览构建
+## 本地构建与验证
 
 ```bash
-node scripts/build-marketplace.mjs
+npm ci
+npm run build
 ```
 
-生成产物位于 `dist/`（已被 `.gitignore` 忽略）。
-
-## 源码级内置插件（非 `.vpkg` 热装）
-
-- [`vexel.workflow.nas-push`](https://github.com/leohu-hcl/vexel-plugin-nas-push) — Tier 0 内置插件，需随 `file-storage` 主仓库编译。
+构建产物生成在 `dist/`（已被 `.gitignore` 忽略），包含 `dist/marketplace-index.json`、`dist/index.html` 与 `dist/packages/*.vpkg`。
 
 ## License
 
