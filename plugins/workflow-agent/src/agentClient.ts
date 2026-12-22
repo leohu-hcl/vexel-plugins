@@ -1,3 +1,5 @@
+import { pluginT } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type { AgentItemReviewRecord, AgentStreamEvent } from "./types";
 
 const PREVIEW_ONLY_EXTS = new Set(["psd", "psb", "tga", "tif", "tiff", "exr", "svg"]);
@@ -112,7 +114,7 @@ export async function runAsyncAgentJob<T>(
       return poll.record as T;
     }
     if (poll.status === "cancelled" || poll.status === "error") {
-      throw new Error(poll.error || "AI 审图执行失败");
+      throw new Error(poll.error || pluginT(ctx, "errors.runFailed", undefined, zhFallback));
     }
   }
 }

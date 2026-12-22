@@ -24,8 +24,10 @@ import {
   SegmentedControl,
   Select,
   StatusPill,
-  Textarea
+  Textarea,
 } from "@vexel/ui-kit";
+import { pluginT, usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type {
   PluginContext,
   ReviewListResult,
@@ -48,12 +50,12 @@ interface UndoEntry {
   prevNote: string;
 }
 
-const STATUS_META: Record<ReviewStatus, { label: string; tone: StatusTone }> = {
-  pending: { label: "待审核", tone: "pending" },
-  approved: { label: "已放行", tone: "approved" },
-  rejected: { label: "需返修", tone: "rejected" },
-  synced: { label: "已同步", tone: "synced" },
-  ignored: { label: "已忽略", tone: "neutral" },
+const STATUS_TONE: Record<ReviewStatus, StatusTone> = {
+  pending: "pending",
+  approved: "approved",
+  rejected: "rejected",
+  synced: "synced",
+  ignored: "neutral",
 };
 
 function formatBytes(b: number): string {
@@ -141,6 +143,9 @@ interface QueueRowProps {
   active: boolean;
   checked: boolean;
   thumbUrl: string | null;
+  statusLabel: string;
+  checkAriaLabel: string;
+  actorLabel: string | null;
   onSelect: (idx: number) => void;
   onDoubleClick: (item: ReviewQueueItem) => void;
   onToggleCheck: (idx: number, shiftKey: boolean) => void;
@@ -153,12 +158,15 @@ const QueueRow = memo(function QueueRow({
   active,
   checked,
   thumbUrl,
+  statusLabel,
+  checkAriaLabel,
+  actorLabel,
   onSelect,
   onDoubleClick,
   onToggleCheck,
   onContextMenu,
 }: QueueRowProps) {
-  const meta = STATUS_META[item.status];
+  const tone = STATUS_TONE[item.status];
   return (
     <div
       role="button"
@@ -179,7 +187,7 @@ const QueueRow = memo(function QueueRow({
     >
       <button
         type="button"
-        aria-label={checked ? "取消勾选" : "勾选条目"}
+        aria-label={checkAriaLabel}
         onClick={(e) => {
           e.stopPropagation();
           onToggleCheck(idx, e.shiftKey);
@@ -212,8 +220,8 @@ const QueueRow = memo(function QueueRow({
           <span className="text-[12px] text-vx-ink truncate font-medium" title={item.relPath}>
             {item.relPath}
           </span>
-          <StatusPill tone={meta.tone} className="shrink-0">
-            {meta.label}
+          <StatusPill tone={tone} className="shrink-0">
+            {statusLabel}
           </StatusPill>
         </div>
         <div className="flex items-center justify-between gap-2 mt-0.5 text-[10.5px] vx-mono text-vx-ink-muted">
@@ -223,7 +231,7 @@ const QueueRow = memo(function QueueRow({
               : item.change}{" "}
             · {formatBytes(item.asset.sizeBytes)}
           </span>
-          {item.actor !== "none" && <span className="shrink-0">by {item.actor}</span>}
+          {actorLabel && <span className="shrink-0">{actorLabel}</span>}
         </div>
         {item.humanNote && (
           <div className="text-[10.5px] text-vx-ink-soft truncate mt-0.5" title={item.humanNote}>
@@ -242,6 +250,7 @@ export function ReviewGateTab({
   ctx: PluginContext;
   workspace: WorkspaceConfig;
 }) {
+  const { t, locale, formatDate } = usePluginI18n(ctx, zhFallback);
   const hasSnapshots = Boolean(workspace.versionProvider);
   const [sourceMode, setSourceMode] = useState<"live" | "diff">(hasSnapshots ? "diff" : "live");
   const [statusFilter, setStatusFilter] = useState<"all" | ReviewStatus>("all");
@@ -256,7 +265,7 @@ export function ReviewGateTab({
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [saving, setSaving] = useState(false);
   const [undoStack, setUndoStack] = useState<UndoEntry[][]>([]);
-  const [lastExternalSync, setLastExternalSync] = useState<string | null>(null);
+  const [lastExternalSyncMs, setLastExternalSyncMs] = useState<number | null>(null);
   const [queueOpen, setQueueOpen] = useState(true);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -332,10 +341,12 @@ export function ReviewGateTab({
             skipNextLoadRef.current = true;
             setSourceMode("live");
           } catch (e2) {
-            if (!silent) ctx.host.toast("error", `加载审核队列失败: ${String(e2)}`);
+            if (!silent) {
+              ctx.host.toast("error", pluginT(ctx, "gate.loadFailed", { error: String(e2) }, zhFallback));
+            }
           }
         } else if (!silent) {
-          ctx.host.toast("error", `加载审核队列失败: ${String(err)}`);
+          ctx.host.toast("error", pluginT(ctx, "gate.loadFailed", { error: String(err) }, zhFallback));
         }
       } finally {
         if (!silent) setLoading(false);
@@ -362,7 +373,7 @@ export function ReviewGateTab({
         const res = await callReviewRpc<{ dataVersion: number }>(ctx, "dataVersion", {});
         if (!alive) return;
         if (lastVer !== null && res.dataVersion !== lastVer) {
-          setLastExternalSync(new Date().toLocaleTimeString());
+          setLastExternalSyncMs(Date.now());
           void loadQueue(true);
         }
         lastVer = res.dataVersion;
@@ -408,9 +419,11 @@ export function ReviewGateTab({
         counts.set(acc, (counts.get(acc) ?? 0) + 1);
       }
     }
-    const sorted = Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    const sorted = Array.from(counts.entries()).sort((a, b) =>
+      a[0].localeCompare(b[0], locale, { numeric: true }),
+    );
     return { total: items.length, rootCount, folders: sorted };
-  }, [data?.items]);
+  }, [data?.items, locale]);
 
   const filteredItems = useMemo(() => {
     const list = data?.items ?? [];
@@ -528,7 +541,7 @@ export function ReviewGateTab({
     }
     setCheckedKeys(next);
     if (next.size === 0) {
-      ctx.host.toast("info", "当前筛选范围内没有「待审核」条目");
+      ctx.host.toast("info", pluginT(ctx, "gate.noPendingInFilter", undefined, zhFallback));
     }
   }, [filteredItems, ctx]);
 
@@ -569,7 +582,7 @@ export function ReviewGateTab({
           setSelectedIdx((i) => Math.min(i + 1, Math.max(0, filteredItems.length - 1)));
         }
       } catch (err) {
-        ctx.host.toast("error", `更新状态失败: ${String(err)}`);
+        ctx.host.toast("error", pluginT(ctx, "gate.updateFailed", { error: String(err) }, zhFallback));
       } finally {
         setSaving(false);
       }
@@ -616,12 +629,21 @@ export function ReviewGateTab({
         setCheckedKeys(new Set());
         lastCheckedIdxRef.current = null;
         setBatchNote("");
+        const statusLabel = pluginT(ctx, `status.${nextStatus}`, undefined, zhFallback);
         ctx.host.toast(
           "success",
-          `已批量更新 ${updated.length} 项 → ${STATUS_META[nextStatus].label}`,
+          pluginT(
+            ctx,
+            "gate.batchUpdatedToast",
+            { count: updated.length, status: statusLabel },
+            zhFallback,
+          ),
         );
       } catch (err) {
-        ctx.host.toast("error", `批量更新状态失败: ${String(err)}`);
+        ctx.host.toast(
+          "error",
+          pluginT(ctx, "gate.batchUpdateFailed", { error: String(err) }, zhFallback),
+        );
       } finally {
         setSaving(false);
       }
@@ -650,11 +672,11 @@ export function ReviewGateTab({
       ctx.host.toast(
         "info",
         lastBatch.length === 1
-          ? `已撤销 ${lastBatch[0].relPath} 的门禁操作`
-          : `已批量撤销 ${lastBatch.length} 项门禁操作`,
+          ? pluginT(ctx, "gate.undoSingleToast", { path: lastBatch[0].relPath }, zhFallback)
+          : pluginT(ctx, "gate.undoBatchToast", { count: lastBatch.length }, zhFallback),
       );
     } catch (err) {
-      ctx.host.toast("error", `撤销失败: ${String(err)}`);
+      ctx.host.toast("error", pluginT(ctx, "gate.undoFailed", { error: String(err) }, zhFallback));
     } finally {
       setSaving(false);
     }
@@ -703,8 +725,8 @@ export function ReviewGateTab({
         ctx.host.selection.openCompare({
           left: item.oldAsset,
           right: item.asset,
-          leftLabel: "基线旧版",
-          rightLabel: "当前版本",
+          leftLabel: pluginT(ctx, "gate.compareBaselineOld", undefined, zhFallback),
+          rightLabel: pluginT(ctx, "gate.compareCurrent", undefined, zhFallback),
           title: item.relPath,
         });
       } else {
@@ -722,37 +744,39 @@ export function ReviewGateTab({
       e.preventDefault();
       e.stopPropagation();
       setSelectedIdx(idx);
+      const tr = (key: string, params?: Record<string, string | number>) =>
+        pluginT(ctx, key, params, zhFallback);
       ctx.host.showContextMenu(e.clientX, e.clientY, [
         { type: "header", label: item.relPath },
         {
-          label: "放行",
+          label: tr("gate.actionApprove"),
           shortcut: "A",
           icon: <Check className="w-3.5 h-3.5 text-vx-ok" />,
           onClick: () => void applyStatus(item, "approved", item.humanNote),
         },
         {
-          label: "打回返修",
+          label: tr("gate.actionReject"),
           shortcut: "R",
           icon: <X className="w-3.5 h-3.5 text-vx-danger" />,
           onClick: () => void applyStatus(item, "rejected", item.humanNote),
         },
         {
-          label: "标为已同步",
+          label: tr("gate.actionMarkSynced"),
           shortcut: "S",
           icon: <CheckCheck className="w-3.5 h-3.5 text-vx-studio" />,
           onClick: () => void applyStatus(item, "synced", item.humanNote),
         },
         {
-          label: "忽略",
+          label: tr("gate.actionIgnore"),
           onClick: () => void applyStatus(item, "ignored", item.humanNote),
         },
         {
-          label: "重置为待审核",
+          label: tr("gate.actionResetPending"),
           onClick: () => void applyStatus(item, "pending", item.humanNote),
         },
         { type: "separator" },
         {
-          label: item.oldAsset ? "进入 4 模式视觉 Diff" : "在专业舞台检视",
+          label: item.oldAsset ? tr("gate.openVisualDiff") : tr("gate.openStageInspect"),
           icon: item.oldAsset ? (
             <GitCompare className="w-3.5 h-3.5 text-vx-studio" />
           ) : (
@@ -761,14 +785,14 @@ export function ReviewGateTab({
           onClick: () => openInStage(item),
         },
         {
-          label: "复制相对路径",
+          label: tr("gate.copyRelPath"),
           icon: <Copy className="w-3.5 h-3.5 text-vx-ink-muted" />,
           onClick: () => {
             if (navigator.clipboard?.writeText) {
               void navigator.clipboard
                 .writeText(item.relPath)
-                .then(() => ctx.host.toast("success", `已复制路径：${item.relPath}`))
-                .catch(() => ctx.host.toast("error", "写入剪贴板失败"));
+                .then(() => ctx.host.toast("success", tr("gate.copiedPathToast", { path: item.relPath })))
+                .catch(() => ctx.host.toast("error", tr("gate.clipboardFailed")));
             }
           },
         },
@@ -787,7 +811,7 @@ export function ReviewGateTab({
           <Button
             size="sm"
             variant="ghost"
-            title={queueOpen ? "折叠审核队列" : "展开审核队列"}
+            title={queueOpen ? t("gate.collapseQueue") : t("gate.expandQueue")}
             icon={
               queueOpen ? (
                 <PanelLeftClose className="w-3.5 h-3.5" />
@@ -808,20 +832,20 @@ export function ReviewGateTab({
                 setSourceMode(next);
               }}
               options={[
-                { value: "diff", label: "基线 Diff" },
-                { value: "live", label: "当前全量" },
+                { value: "diff", label: t("gate.modeDiff") },
+                { value: "live", label: t("gate.modeLive") },
               ]}
             />
           )}
           <div className="flex items-center gap-1 flex-wrap">
             {(
               [
-                ["all", `全部 ${stats?.total ?? 0}`],
-                ["pending", `待审 ${stats?.pending ?? 0}`],
-                ["approved", `放行 ${stats?.approved ?? 0}`],
-                ["rejected", `返修 ${stats?.rejected ?? 0}`],
-                ["synced", `已同步 ${stats?.synced ?? 0}`],
-                ["ignored", `忽略 ${stats?.ignored ?? 0}`],
+                ["all", t("gate.filterAll", { count: stats?.total ?? 0 })],
+                ["pending", t("gate.filterPending", { count: stats?.pending ?? 0 })],
+                ["approved", t("gate.filterApproved", { count: stats?.approved ?? 0 })],
+                ["rejected", t("gate.filterRejected", { count: stats?.rejected ?? 0 })],
+                ["synced", t("gate.filterSynced", { count: stats?.synced ?? 0 })],
+                ["ignored", t("gate.filterIgnored", { count: stats?.ignored ?? 0 })],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -844,9 +868,15 @@ export function ReviewGateTab({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {lastExternalSync && (
+          {lastExternalSyncMs !== null && (
             <span className="text-[11px] vx-mono text-vx-ok whitespace-nowrap">
-              WAL 实时同步 {lastExternalSync}
+              {t("gate.walSynced", {
+                time: formatDate(lastExternalSyncMs, {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  second: "2-digit",
+                }),
+              })}
             </span>
           )}
 
@@ -859,13 +889,13 @@ export function ReviewGateTab({
                 setSelectedIdx(0);
               }}
               leadingIcon={<Folder className="w-3.5 h-3.5" />}
-              title="按目录筛选后可一键全选并批量审核"
+              title={t("gate.dirFilterTitle")}
               wrapperClassName="max-w-[200px]"
               className="text-[11.5px]"
             >
-              <option value="__all__">全部目录 ({folderOptions.total})</option>
+              <option value="__all__">{t("gate.allFolders", { count: folderOptions.total })}</option>
               {folderOptions.rootCount > 0 && (
-                <option value="__root__">/ 根目录 ({folderOptions.rootCount})</option>
+                <option value="__root__">{t("gate.rootFolder", { count: folderOptions.rootCount })}</option>
               )}
               {folderOptions.folders.map(([dir, count]) => (
                 <option key={dir} value={dir}>
@@ -883,7 +913,7 @@ export function ReviewGateTab({
                 setSearch(e.target.value);
                 setSelectedIdx(0);
               }}
-              placeholder="筛选路径或备注…"
+              placeholder={t("gate.searchPlaceholder")}
               className="pl-7 w-[170px]"
             />
           </div>
@@ -895,7 +925,7 @@ export function ReviewGateTab({
             icon={<RotateCcw className="w-3.5 h-3.5" />}
             onClick={() => void handleUndo()}
           >
-            撤销 ({undoStack.length})
+            {t("gate.undoBtn", { count: undoStack.length })}
           </Button>
           <Button
             size="sm"
@@ -904,7 +934,7 @@ export function ReviewGateTab({
             icon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />}
             onClick={() => void loadQueue()}
           >
-            刷新
+            {t("gate.refreshBtn")}
           </Button>
         </div>
       </div>
@@ -913,13 +943,13 @@ export function ReviewGateTab({
       {checkedItems.length > 0 && (
         <div className="px-4 py-2 border-b border-vx-studio/35 bg-vx-studio/[0.11] flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="text-[12px] font-medium text-vx-ink whitespace-nowrap">
-              已勾选 <span className="vx-mono text-vx-studio font-semibold">{checkedItems.length}</span> 项
+            <span className="text-[12px] font-medium text-vx-ink whitespace-nowrap vx-mono">
+              {t("gate.checkedCount", { count: checkedItems.length })}
             </span>
             <Input
               value={batchNote}
               onChange={(e) => setBatchNote(e.target.value)}
-              placeholder="可选：统一追加/覆盖备注（留空保留各条原备注）…"
+              placeholder={t("gate.batchNotePlaceholder")}
               className="w-[260px] h-7 text-[11.5px]"
             />
           </div>
@@ -931,7 +961,7 @@ export function ReviewGateTab({
               icon={<Check className="w-3.5 h-3.5" />}
               onClick={() => void applyBatchStatus(checkedItems, "approved", batchNote)}
             >
-              批量放行 ({checkedItems.length})
+              {t("gate.batchApproveBtn", { count: checkedItems.length })}
             </Button>
             <Button
               size="sm"
@@ -940,7 +970,7 @@ export function ReviewGateTab({
               icon={<X className="w-3.5 h-3.5" />}
               onClick={() => void applyBatchStatus(checkedItems, "rejected", batchNote)}
             >
-              批量返修
+              {t("gate.batchRejectBtn")}
             </Button>
             <Button
               size="sm"
@@ -949,7 +979,7 @@ export function ReviewGateTab({
               icon={<CheckCheck className="w-3.5 h-3.5" />}
               onClick={() => void applyBatchStatus(checkedItems, "synced", batchNote)}
             >
-              批量已同步
+              {t("gate.batchSyncedBtn")}
             </Button>
             <Button
               size="sm"
@@ -957,7 +987,7 @@ export function ReviewGateTab({
               disabled={saving}
               onClick={() => void applyBatchStatus(checkedItems, "ignored", batchNote)}
             >
-              批量忽略
+              {t("gate.batchIgnoreBtn")}
             </Button>
             <Button
               size="sm"
@@ -965,7 +995,7 @@ export function ReviewGateTab({
               disabled={saving}
               onClick={() => void applyBatchStatus(checkedItems, "pending", batchNote)}
             >
-              重置待审
+              {t("gate.batchResetPendingBtn")}
             </Button>
             <Button
               size="sm"
@@ -975,7 +1005,7 @@ export function ReviewGateTab({
                 lastCheckedIdxRef.current = null;
               }}
             >
-              取消勾选
+              {t("gate.clearSelectionBtn")}
             </Button>
           </div>
         </div>
@@ -985,114 +1015,122 @@ export function ReviewGateTab({
       <div className="flex-1 min-h-0 flex">
         {/* Left virtualized queue list */}
         {queueOpen && (
-        <div className="w-[336px] shrink-0 border-r border-vx-line flex flex-col min-h-0 bg-vx-rail/45">
-          {/* Batch selection sub-header */}
-          <div className="px-2.5 py-1.5 border-b border-vx-line bg-vx-rail/50 flex items-center justify-between gap-2 shrink-0 text-[11px]">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleToggleSelectAllVisible}
-                disabled={filteredItems.length === 0}
-                className="inline-flex items-center gap-1.5 text-vx-ink-soft hover:text-vx-ink disabled:opacity-40 cursor-pointer whitespace-nowrap"
-              >
-                {allVisibleChecked ? (
-                  <CheckSquare className="w-3.5 h-3.5 text-vx-studio" />
-                ) : (
-                  <Square className="w-3.5 h-3.5" />
-                )}
-                <span>全选当前 ({filteredItems.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleSelectVisiblePending}
-                disabled={filteredItems.length === 0}
-                className="px-1.5 py-0.5 rounded bg-white/[0.04] hover:bg-white/[0.08] text-vx-ink-soft hover:text-vx-ink disabled:opacity-40 cursor-pointer whitespace-nowrap"
-              >
-                仅选待审
-              </button>
-            </div>
-            <span className="text-[10px] text-vx-ink-muted whitespace-nowrap">
-              {visibleCheckedCount > 0 ? `当前已选 ${visibleCheckedCount}` : "Shift 连选"}
-            </span>
-          </div>
-
-          {/* Virtual scroll body */}
-          <div ref={listScrollRef} className="flex-1 min-h-0 overflow-y-auto">
-            {filteredItems.length === 0 ? (
-              <div className="p-6 text-center text-[12px] text-vx-ink-muted flex flex-col items-center gap-2.5">
-                <span>
-                  {loading
-                    ? "正在读取工作区资产…"
-                    : sourceMode === "diff"
-                      ? "当前基线与最新版本一致，暂无增量变更"
-                      : "当前筛选条件下暂无条目"}
-                </span>
-                {!loading && sourceMode === "diff" && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      userPickedModeRef.current = true;
-                      setSourceMode("live");
-                    }}
-                  >
-                    切换至「当前全量」审核全部资产
-                  </Button>
-                )}
+          <div className="w-[336px] shrink-0 border-r border-vx-line flex flex-col min-h-0 bg-vx-rail/45">
+            {/* Batch selection sub-header */}
+            <div className="px-2.5 py-1.5 border-b border-vx-line bg-vx-rail/50 flex items-center justify-between gap-2 shrink-0 text-[11px]">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleToggleSelectAllVisible}
+                  disabled={filteredItems.length === 0}
+                  className="inline-flex items-center gap-1.5 text-vx-ink-soft hover:text-vx-ink disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                >
+                  {allVisibleChecked ? (
+                    <CheckSquare className="w-3.5 h-3.5 text-vx-studio" />
+                  ) : (
+                    <Square className="w-3.5 h-3.5" />
+                  )}
+                  <span>{t("gate.selectAllVisible", { count: filteredItems.length })}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSelectVisiblePending}
+                  disabled={filteredItems.length === 0}
+                  className="px-1.5 py-0.5 rounded bg-white/[0.04] hover:bg-white/[0.08] text-vx-ink-soft hover:text-vx-ink disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                >
+                  {t("gate.selectPendingOnly")}
+                </button>
               </div>
-            ) : (
-              <div
-                style={{
-                  height: `${rowVirtualizer.getTotalSize()}px`,
-                  width: "100%",
-                  position: "relative",
-                }}
-              >
-                {rowVirtualizer.getVirtualItems().map((vRow) => {
-                  const item = filteredItems[vRow.index];
-                  if (!item) return null;
-                  const key = itemKey(item);
-                  const isVisual = item.asset.kind === "image" || item.asset.kind === "psd";
-                  const thumbUrl = isVisual
-                    ? ctx.host.assetUrl("thumb", item.asset.assetRef)
-                    : null;
-                  return (
-                    <div
-                      key={key}
-                      style={{
-                        position: "absolute",
-                        top: 0,
-                        left: 0,
-                        width: "100%",
-                        height: `${vRow.size}px`,
-                        transform: `translateY(${vRow.start}px)`,
+              <span className="text-[10px] text-vx-ink-muted whitespace-nowrap">
+                {visibleCheckedCount > 0
+                  ? t("gate.visibleSelectedCount", { count: visibleCheckedCount })
+                  : t("gate.shiftSelectHint")}
+              </span>
+            </div>
+
+            {/* Virtual scroll body */}
+            <div ref={listScrollRef} className="flex-1 min-h-0 overflow-y-auto">
+              {filteredItems.length === 0 ? (
+                <div className="p-6 text-center text-[12px] text-vx-ink-muted flex flex-col items-center gap-2.5">
+                  <span>
+                    {loading
+                      ? t("gate.loadingAssets")
+                      : sourceMode === "diff"
+                        ? t("gate.noDiffChanges")
+                        : t("gate.noMatchingItems")}
+                  </span>
+                  {!loading && sourceMode === "diff" && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        userPickedModeRef.current = true;
+                        setSourceMode("live");
                       }}
                     >
-                      <QueueRow
-                        item={item}
-                        idx={vRow.index}
-                        active={vRow.index === safeIdx}
-                        checked={checkedKeys.has(key)}
-                        thumbUrl={thumbUrl}
-                        onSelect={setSelectedIdx}
-                        onDoubleClick={openInStage}
-                        onToggleCheck={handleToggleCheck}
-                        onContextMenu={handleRowContextMenu}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                      {t("gate.switchToLiveBtn")}
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <div
+                  style={{
+                    height: `${rowVirtualizer.getTotalSize()}px`,
+                    width: "100%",
+                    position: "relative",
+                  }}
+                >
+                  {rowVirtualizer.getVirtualItems().map((vRow) => {
+                    const item = filteredItems[vRow.index];
+                    if (!item) return null;
+                    const key = itemKey(item);
+                    const isVisual = item.asset.kind === "image" || item.asset.kind === "psd";
+                    const thumbUrl = isVisual
+                      ? ctx.host.assetUrl("thumb", item.asset.assetRef)
+                      : null;
+                    const isChecked = checkedKeys.has(key);
+                    return (
+                      <div
+                        key={key}
+                        style={{
+                          position: "absolute",
+                          top: 0,
+                          left: 0,
+                          width: "100%",
+                          height: `${vRow.size}px`,
+                          transform: `translateY(${vRow.start}px)`,
+                        }}
+                      >
+                        <QueueRow
+                          item={item}
+                          idx={vRow.index}
+                          active={vRow.index === safeIdx}
+                          checked={isChecked}
+                          thumbUrl={thumbUrl}
+                          statusLabel={t(`status.${item.status}`)}
+                          checkAriaLabel={isChecked ? t("gate.uncheckItem") : t("gate.checkItem")}
+                          actorLabel={
+                            item.actor !== "none" ? t("gate.byActor", { actor: item.actor }) : null
+                          }
+                          onSelect={setSelectedIdx}
+                          onDoubleClick={openInStage}
+                          onToggleCheck={handleToggleCheck}
+                          onContextMenu={handleRowContextMenu}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
         )}
 
         {/* Right focus preview & keyboard gate controls */}
         <div className="flex-1 min-w-0 flex flex-col bg-vx-ground/90">
           {!current ? (
             <div className="flex-1 flex items-center justify-center text-[12px] text-vx-ink-muted">
-              请选择左侧资产进入审核门禁（支持勾选批量审核，或 J / K 切换，A 放行，R 返修，S 已同步）
+              {t("gate.selectAssetHint")}
             </div>
           ) : (
             <>
@@ -1102,8 +1140,8 @@ export function ReviewGateTab({
                     <span className="vx-mono text-[12.5px] font-medium text-vx-ink truncate">
                       {current.relPath}
                     </span>
-                    <StatusPill tone={STATUS_META[current.status].tone}>
-                      {STATUS_META[current.status].label}
+                    <StatusPill tone={STATUS_TONE[current.status]}>
+                      {t(`status.${current.status}`)}
                     </StatusPill>
                     {current.change !== "live" && (
                       <span className="vx-mono text-[10px] px-1.5 py-0.5 rounded bg-white/[0.05] text-vx-ink-soft uppercase shrink-0">
@@ -1114,8 +1152,9 @@ export function ReviewGateTab({
                   <div className="text-[11px] vx-mono text-vx-ink-muted mt-0.5">
                     {current.asset.width && current.asset.height
                       ? `${current.asset.width}×${current.asset.height}px`
-                      : "非位图"}{" "}
-                    · {formatBytes(current.asset.sizeBytes)} · 作用域：{data?.scope}
+                      : t("gate.nonRaster")}{" "}
+                    · {formatBytes(current.asset.sizeBytes)} ·{" "}
+                    {t("gate.scopeLabel", { scope: data?.scope ?? "" })}
                   </div>
                 </div>
                 <Button
@@ -1130,7 +1169,7 @@ export function ReviewGateTab({
                   }
                   onClick={() => openInStage(current)}
                 >
-                  {current.oldAsset ? "进入 4 模式视觉 Diff" : "在专业舞台检视"}
+                  {current.oldAsset ? t("gate.openVisualDiff") : t("gate.openStageInspect")}
                 </Button>
               </div>
 
@@ -1145,7 +1184,7 @@ export function ReviewGateTab({
                   />
                 ) : (
                   <div className="px-5 py-4 rounded-[8px] border border-vx-line bg-vx-rail text-[12px] text-vx-ink-soft">
-                    该资源类型（{current.asset.mimeType}）可点击右上角在对应格式预览器中查看。
+                    {t("gate.nonImagePreviewHint", { mime: current.asset.mimeType })}
                   </div>
                 )}
               </div>
@@ -1158,7 +1197,7 @@ export function ReviewGateTab({
                     value={noteDraft}
                     onChange={(e) => setNoteDraft(e.target.value)}
                     rows={2}
-                    placeholder="填写审核意见、返修要求或九宫格备注（例如 [9-Slice Unity L=12 B=14 R=12 T=16]）…"
+                    placeholder={t("gate.notePlaceholder")}
                     className="flex-1"
                   />
                   <Button
@@ -1167,7 +1206,7 @@ export function ReviewGateTab({
                     disabled={saving}
                     onClick={() => void applyStatus(current, current.status, noteDraft, false)}
                   >
-                    仅存备注
+                    {t("gate.saveNoteOnlyBtn")}
                   </Button>
                 </div>
 
@@ -1180,7 +1219,7 @@ export function ReviewGateTab({
                       icon={<Check className="w-3.5 h-3.5" />}
                       onClick={() => void applyStatus(current, "approved")}
                     >
-                      放行 <Kbd>A</Kbd>
+                      {t("gate.actionApprove")} <Kbd>A</Kbd>
                     </Button>
                     <Button
                       size="sm"
@@ -1189,7 +1228,7 @@ export function ReviewGateTab({
                       icon={<X className="w-3.5 h-3.5" />}
                       onClick={() => void applyStatus(current, "rejected")}
                     >
-                      打回返修 <Kbd>R</Kbd>
+                      {t("gate.actionReject")} <Kbd>R</Kbd>
                     </Button>
                     <Button
                       size="sm"
@@ -1198,7 +1237,7 @@ export function ReviewGateTab({
                       icon={<CheckCheck className="w-3.5 h-3.5" />}
                       onClick={() => void applyStatus(current, "synced")}
                     >
-                      标为已同步 <Kbd>S</Kbd>
+                      {t("gate.actionMarkSynced")} <Kbd>S</Kbd>
                     </Button>
                     <Button
                       size="sm"
@@ -1206,7 +1245,7 @@ export function ReviewGateTab({
                       disabled={saving}
                       onClick={() => void applyStatus(current, "ignored")}
                     >
-                      忽略
+                      {t("gate.actionIgnore")}
                     </Button>
                   </div>
 
@@ -1214,11 +1253,12 @@ export function ReviewGateTab({
                     <Checkbox
                       checked={autoAdvance}
                       onChange={setAutoAdvance}
-                      label="审后自动下一条"
+                      label={t("gate.autoAdvanceLabel")}
                       className="whitespace-nowrap"
                     />
                     <span className="whitespace-nowrap">
-                      <Kbd>J</Kbd>/<Kbd>K</Kbd> 切换 · <Kbd>Ctrl+Z</Kbd> 撤销 ·{" "}
+                      <Kbd>J</Kbd>/<Kbd>K</Kbd> {t("gate.shortcutSwitch")} · <Kbd>Ctrl+Z</Kbd>{" "}
+                      {t("gate.shortcutUndo")} ·{" "}
                       <span className="vx-mono">
                         {safeIdx + 1}/{filteredItems.length}
                       </span>

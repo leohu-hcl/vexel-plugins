@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Select, Slider } from "@vexel/ui-kit";
+import { usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import {
+  SpineLocalizedError,
   detectSpineVersion,
   loadImageElement,
   loadSpineRuntime,
@@ -11,6 +14,11 @@ import {
   type SpineRuntimeChannel,
   type SpineSiblingItem,
 } from "./spineRuntime";
+
+type LocalizedErrorState =
+  | { key: string; params?: Record<string, string | number> }
+  | { raw: string }
+  | null;
 
 export interface SpineIcons {
   AlertTriangle?: any;
@@ -150,6 +158,7 @@ export function SpineViewer({
   streamUrl: (kind: "thumb" | "preview" | "raw", ref: any) => string;
   icons: SpineIcons;
 }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const AlertTriangle = icons.AlertTriangle;
   const Bone = icons.Bone;
   const Camera = icons.Camera;
@@ -165,13 +174,13 @@ export function SpineViewer({
   const rafRef = useRef<number | null>(null);
 
   const [bundle, setBundle] = useState<SpineBundleSpec | null>(null);
-  const [bundleError, setBundleError] = useState<string | null>(null);
+  const [bundleError, setBundleError] = useState<LocalizedErrorState>(null);
   const [plainJsonFallback, setPlainJsonFallback] = useState<string | null>(null);
   const [useAltSkeleton, setUseAltSkeleton] = useState(false);
 
   const [bg, setBg] = useState<CanvasBg>("checker");
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LocalizedErrorState>(null);
   const [detectedVersion, setDetectedVersion] = useState<string | null>(null);
   const [runtimeChannel, setRuntimeChannel] = useState<SpineRuntimeChannel | null>(null);
 
@@ -276,12 +285,12 @@ export function SpineViewer({
               // ignore and show bundleError below
             }
           }
-          setBundleError("同目录未找到成对的 .atlas/.atlas.txt 图集与 .skel/.skel.bytes/.json 骨骼文件");
+          setBundleError({ key: "error.missingBundleFiles" });
         } else {
           setBundle(resolved);
         }
       } catch (err) {
-        if (alive) setBundleError(`读取同目录 Spine 套件失败: ${String(err)}`);
+        if (alive) setBundleError({ key: "error.readBundleFailed", params: { error: String(err) } });
       }
     })();
 
@@ -325,8 +334,12 @@ export function SpineViewer({
           fetch(bundle.atlasUrl),
           fetch(activeSkeletonUrl),
         ]);
-        if (!atlasResp.ok) throw new Error(`图集读取失败 (HTTP ${atlasResp.status})`);
-        if (!skelResp.ok) throw new Error(`骨骼读取失败 (HTTP ${skelResp.status})`);
+        if (!atlasResp.ok) {
+          throw new SpineLocalizedError(ctx, "error.atlasFetchFailed", { status: atlasResp.status });
+        }
+        if (!skelResp.ok) {
+          throw new SpineLocalizedError(ctx, "error.skeletonFetchFailed", { status: skelResp.status });
+        }
 
         const atlasText = await atlasResp.text();
         const skelPayload: string | Uint8Array =
@@ -341,7 +354,7 @@ export function SpineViewer({
         setRuntimeChannel(channel);
 
         const { pages, pmaHint } = parseAtlasTextInfo(atlasText);
-        if (pages.length === 0) throw new Error("未在 .atlas 文件中解析到任何贴图页");
+        if (pages.length === 0) throw new SpineLocalizedError(ctx, "error.noAtlasPages");
 
         const initialPma = pmaHint === true;
         setPma(initialPma);
@@ -353,13 +366,15 @@ export function SpineViewer({
           const base = pageName.split("/").pop()?.toLowerCase() ?? pageName.toLowerCase();
           const url = bundle.textureUrls[base];
           if (!url) missingPages.push(pageName);
-          else loadedImages[pageName] = await loadImageElement(url);
+          else loadedImages[pageName] = await loadImageElement(url, ctx);
         }
         if (missingPages.length > 0) {
-          throw new Error(`同目录缺少 Spine 贴图页: ${missingPages.join(", ")}`);
+          throw new SpineLocalizedError(ctx, "error.missingTextures", {
+            pages: missingPages.join(", "),
+          });
         }
 
-        const rt = await loadSpineRuntime(channel);
+        const rt = await loadSpineRuntime(channel, ctx);
         if (cancelled) return;
 
         const canvas = canvasRef.current;
@@ -369,7 +384,7 @@ export function SpineViewer({
           premultipliedAlpha: true,
           preserveDrawingBuffer: true,
         });
-        if (!gl) throw new Error("WebGL 上下文初始化失败");
+        if (!gl) throw new SpineLocalizedError(ctx, "error.webglInitFailed");
 
         const textures: any[] = [];
         const atlasPages: any[] = [];
@@ -536,7 +551,11 @@ export function SpineViewer({
         rafRef.current = requestAnimationFrame(renderLoop);
       } catch (e) {
         if (!cancelled) {
-          setError(String(e instanceof Error ? e.message : e));
+          if (e instanceof SpineLocalizedError) {
+            setError({ key: e.i18nKey, params: e.i18nParams });
+          } else {
+            setError({ raw: String(e instanceof Error ? e.message : e) });
+          }
           setLoading(false);
         }
       }
@@ -546,7 +565,7 @@ export function SpineViewer({
       cancelled = true;
       cleanup();
     };
-  }, [bundle, activeSkeletonUrl, activeSkeletonFormat]);
+  }, [bundle, activeSkeletonUrl, activeSkeletonFormat, ctx]);
 
   const handleSelectAnim = (animName: string) => {
     setActiveAnim(animName);
@@ -622,12 +641,20 @@ export function SpineViewer({
     if (!cvs) return;
     try {
       const blob = await new Promise<Blob | null>((resolve) => cvs.toBlob(resolve, "image/png"));
-      if (!blob) throw new Error("帧截图导出失败");
+      if (!blob) throw new Error(t("error.frameCaptureFailed"));
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      ctx.host.toast("success", `已复制 Spine 当前帧 (${activeAnim || "Setup"}) 到剪贴板`);
+      ctx.host.toast(
+        "success",
+        t("toast.frameCopied", { anim: activeAnim || t("controls.setupPose") }),
+      );
     } catch (e) {
-      ctx.host.toast("error", `复制当前帧失败: ${String(e)}`);
+      ctx.host.toast("error", t("toast.frameCopyFailed", { error: String(e) }));
     }
+  };
+
+  const formatErrorText = (err: LocalizedErrorState): string => {
+    if (!err) return "";
+    return "key" in err ? t(err.key, err.params) : err.raw;
   };
 
   if (plainJsonFallback !== null) {
@@ -637,7 +664,7 @@ export function SpineViewer({
           <span className="vx-mono text-[11.5px] text-vx-ink truncate">
             {asset.assetRef.relPath.split("/").pop() ?? asset.assetRef.relPath}
           </span>
-          <span className="text-[11px] text-vx-ink-muted">普通 JSON 源码（同目录无 Spine .atlas 图集）</span>
+          <span className="text-[11px] text-vx-ink-muted">{t("fallback.plainJson")}</span>
         </div>
         <pre className="flex-1 min-h-0 overflow-auto p-4 vx-mono text-[11.5px] leading-[1.6] text-vx-ink-soft select-text">
           {plainJsonFallback}
@@ -650,8 +677,8 @@ export function SpineViewer({
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-2.5 p-8 text-center bg-vx-ground">
         {AlertTriangle && <AlertTriangle className="w-6 h-6 text-vx-warn" />}
-        <div className="text-[13px] font-medium text-vx-ink">无法组装 Spine 套件</div>
-        <div className="text-[11.5px] text-vx-ink-soft max-w-md">{bundleError}</div>
+        <div className="text-[13px] font-medium text-vx-ink">{t("error.bundleTitle")}</div>
+        <div className="text-[11.5px] text-vx-ink-soft max-w-md">{formatErrorText(bundleError)}</div>
       </div>
     );
   }
@@ -691,7 +718,7 @@ export function SpineViewer({
             >
               {skins.map((s) => (
                 <option key={s} value={s}>
-                  Skin: {s}
+                  {t("controls.skinOption", { name: s })}
                 </option>
               ))}
             </Select>
@@ -719,7 +746,7 @@ export function SpineViewer({
             }`}
           >
             {Bone && <Bone className="w-3 h-3" />}
-            <span>骨骼</span>
+            <span>{t("controls.bones")}</span>
           </button>
 
           <button
@@ -731,13 +758,13 @@ export function SpineViewer({
                 : "bg-vx-surface border-vx-line text-vx-ink-soft hover:text-vx-ink"
             }`}
           >
-            PMA
+            {t("controls.pma")}
           </button>
 
           <button
             type="button"
             onClick={handleCopyFrame}
-            title="截取当前动画帧复制到剪贴板"
+            title={t("controls.copyFrameTitle")}
             className="h-6 w-6 rounded-[6px] bg-vx-surface border border-vx-line text-vx-ink-soft hover:text-vx-ink inline-flex items-center justify-center cursor-pointer transition-colors"
           >
             {Camera ? <Camera className="w-3.5 h-3.5" /> : "📷"}
@@ -749,7 +776,7 @@ export function SpineViewer({
               setZoom(1);
               setPan({ x: 0, y: 0 });
             }}
-            title="复位视角"
+            title={t("controls.resetViewTitle")}
             className="h-6 w-6 rounded-[6px] bg-vx-surface border border-vx-line text-vx-ink-soft hover:text-vx-ink inline-flex items-center justify-center cursor-pointer transition-colors"
           >
             {RotateCcw ? <RotateCcw className="w-3.5 h-3.5" /> : "↺"}
@@ -760,6 +787,7 @@ export function SpineViewer({
               <button
                 key={m}
                 type="button"
+                title={t(`bg.${m}`)}
                 onClick={() => setBg(m)}
                 className={`w-3.5 h-3.5 rounded-[3px] border cursor-pointer ${BG_CLASS[m]} ${
                   bg === m ? "border-vx-studio ring-1 ring-vx-studio" : "border-vx-line-strong"
@@ -803,15 +831,19 @@ export function SpineViewer({
         {loading && (
           <div className="absolute inset-0 vx-spine-overlay-load flex flex-col items-center justify-center gap-2 text-[12px] text-vx-ink">
             {Loader2 && <Loader2 className="w-5 h-5 animate-spin text-vx-studio" />}
-            <span>正在按需加载 Spine {runtimeChannel ?? ""} WebGL 渲染引擎...</span>
+            <span>
+              {runtimeChannel
+                ? t("loading.withVersion", { version: runtimeChannel })
+                : t("loading.generic")}
+            </span>
           </div>
         )}
 
         {error && (
           <div className="absolute inset-0 vx-spine-overlay-err flex flex-col items-center justify-center p-6 text-center gap-2">
             {AlertTriangle && <AlertTriangle className="w-6 h-6 text-vx-danger" />}
-            <div className="text-[12.5px] font-medium text-vx-ink">Spine WebGL 解析失败</div>
-            <div className="vx-mono text-[11px] text-vx-ink-soft max-w-md">{error}</div>
+            <div className="text-[12.5px] font-medium text-vx-ink">{t("error.parseTitle")}</div>
+            <div className="vx-mono text-[11px] text-vx-ink-soft max-w-md">{formatErrorText(error)}</div>
           </div>
         )}
       </div>
@@ -827,7 +859,7 @@ export function SpineViewer({
           }
           onClick={() => setPlaying((p) => !p)}
         >
-          {playing ? "暂停" : "播放"}
+          {playing ? t("controls.pause") : t("controls.play")}
         </Button>
 
         <Button
@@ -843,7 +875,7 @@ export function SpineViewer({
             })
           }
         >
-          循环
+          {t("controls.loop")}
         </Button>
 
         <Slider

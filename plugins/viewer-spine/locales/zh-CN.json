@@ -1,0 +1,63 @@
+{
+  "$manifest": {
+    "name": "Spine 3.8–4.3 WebGL 骨骼动画播放器",
+    "description": "自动识别 Spine 3.8–4.3 骨骼版本、配对同目录图集与贴图页，支持动作/皮肤/倍速/PMA/骨骼线框与抓帧，运行时按版本懒加载。",
+    "tags": ["Tier 1 ESM", "Spine WebGL"],
+    "contributes": {
+      "assetViewers": {
+        "spine-webgl": { "title": "Spine WebGL" },
+        "spine-webgl-json": { "title": "Spine WebGL" }
+      }
+    }
+  },
+  "viewer": {
+    "title": "Spine WebGL"
+  },
+  "fallback": {
+    "plainJson": "普通 JSON 源码（同目录无 Spine .atlas 图集）"
+  },
+  "loading": {
+    "withVersion": "正在按需加载 Spine {version} WebGL 渲染引擎...",
+    "generic": "正在按需加载 Spine WebGL 渲染引擎..."
+  },
+  "controls": {
+    "skinOption": "皮肤: {name}",
+    "bones": "骨骼",
+    "pma": "PMA",
+    "copyFrameTitle": "截取当前动画帧复制到剪贴板",
+    "resetViewTitle": "复位视角",
+    "play": "播放",
+    "pause": "暂停",
+    "loop": "循环",
+    "setupPose": "Setup"
+  },
+  "bg": {
+    "checker": "棋盘格",
+    "studio": "中性灰",
+    "dark": "纯黑底",
+    "light": "浅灰底"
+  },
+  "toast": {
+    "frameCopied": "已复制 Spine 当前帧 ({anim}) 到剪贴板",
+    "frameCopyFailed": "复制当前帧失败: {error}"
+  },
+  "error": {
+    "bundleTitle": "无法组装 Spine 套件",
+    "parseTitle": "Spine WebGL 解析失败",
+    "missingBundleFiles": "同目录未找到成对的 .atlas/.atlas.txt 图集与 .skel/.skel.bytes/.json 骨骼文件",
+    "readBundleFailed": "读取同目录 Spine 套件失败: {error}",
+    "atlasFetchFailed": "图集读取失败 (HTTP {status})",
+    "skeletonFetchFailed": "骨骼读取失败 (HTTP {status})",
+    "noAtlasPages": "未在 .atlas 文件中解析到任何贴图页",
+    "missingTextures": "同目录缺少 Spine 贴图页: {pages}",
+    "webglInitFailed": "WebGL 上下文初始化失败",
+    "frameCaptureFailed": "帧截图导出失败"
+  },
+  "runtime": {
+    "spine38NoGlobal": "Spine 3.8 运行时脚本已加载但未暴露全局 window.spine.webgl",
+    "spine38ScriptFailed": "加载 Spine 3.8 运行时脚本失败",
+    "spine38InitFailed": "Spine 3.8 运行时脚本未正确初始化",
+    "spine38LoadFailed": "无法加载内置 Spine 3.8 WebGL 运行时",
+    "textureLoadFailed": "加载 Spine 贴图页失败: {url}"
+  }
+}

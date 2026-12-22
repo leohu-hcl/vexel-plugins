@@ -1,0 +1,133 @@
+{
+  "$manifest": {
+    "name": "Rich Format Preview (PSD / Font / Sequence / Media / Code)",
+    "description": "PSD/PSB layer inspector with live visibility compositing, real-time font specimen tester, sprite sheet & sequence frame player, and audio/video/source preview.",
+    "tags": ["Tier 1 ESM", "PSD / Font / Media"],
+    "contributes": {
+      "assetViewers": {
+        "rich-font": { "title": "Font Specimen" },
+        "rich-audio": { "title": "Audio Preview" },
+        "rich-video": { "title": "Video Preview" },
+        "rich-text": { "title": "Text & Source" }
+      },
+      "inspectorPanels": {
+        "psd-layers": { "title": "PSD / PSB Layers" }
+      },
+      "canvasTools": {
+        "sequence-player": { "title": "Sequence" }
+      }
+    }
+  },
+  "viewers": {
+    "font": "Font Specimen",
+    "audio": "Audio Preview",
+    "video": "Video Preview",
+    "text": "Text & Source"
+  },
+  "inspector": {
+    "psdLayers": "PSD / PSB Layers"
+  },
+  "tools": {
+    "sequencePlayer": "Sequence"
+  },
+  "font": {
+    "defaultSpecimen": "The quick brown fox jumps over the lazy dog · Vexel Art Asset Studio 0123456789 !@#$%^&*()",
+    "glyphSet": "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 ±×÷≠≤≥—·•“”‘’[]£$€%",
+    "loadFailed": "Failed to load font file: {error}",
+    "statusError": "Load Failed",
+    "statusLoading": "Loading",
+    "statusReady": "FontFace Ready",
+    "size": "Size",
+    "tracking": "Tracking",
+    "lightPaper": "Light Paper",
+    "darkPaper": "Dark Paper",
+    "reset": "Reset",
+    "samplePlaceholder": "Type any text or numbers to preview live...",
+    "loadingGlyphs": "Loading glyphs via FontFace...",
+    "sizeWaterfall": "Size Waterfall",
+    "characterSet": "Character Set Preview"
+  },
+  "audio": {
+    "badge": "AUDIO"
+  },
+  "video": {
+    "prevFrame": "-1 Frame",
+    "nextFrame": "+1 Frame"
+  },
+  "text": {
+    "readFailed": "Failed to read text file: {error}",
+    "copiedToast": "Copied full text to clipboard",
+    "copyFailedToast": "Copy failed: {error}",
+    "lineCount_one": "{count} line",
+    "lineCount_other": "{count} lines",
+    "lineCount": "{count} lines",
+    "filterPlaceholder": "Filter lines...",
+    "formatJson": "Format",
+    "copied": "Copied",
+    "copy": "Copy",
+    "loading": "Reading file...",
+    "truncated": "Showing first {limit} lines ({total} total)"
+  },
+  "psd": {
+    "sectionTitle": "PSD / PSB Layers",
+    "noInteractiveLayers": "No toggleable individual layers found (file may be flattened or use unsupported layer blocks)",
+    "compositeLabel": "Live Layer Composite · {visible}/{total} layers",
+    "compositeFailed": "Live layer composite failed: {error}",
+    "cacheUpToDate": "Local cache is up to date, parsing layers…",
+    "cacheDownloaded": "Downloaded to local cache ({size}), parsing layers…",
+    "cacheFailed": "Failed to download to local cache: {error}",
+    "layerCountShort_one": "{count} layer",
+    "layerCountShort_other": "{count} layers",
+    "layerCountShort": "{count} layers",
+    "headerOnlyShort": "Header",
+    "parsing": "Parsing PSD header and layers...",
+    "retryParse": "Retry Parse",
+    "colorSpace": "Color Space",
+    "currentCanvas": "Canvas",
+    "canvasCustom": "Custom Layers ({visible}/{total})",
+    "canvasComposite": "PS Composite",
+    "canvasHeaderOnly": "Header Only",
+    "cacheAdvice": "Parsing layers and toggling visibility require full layer data. Cache locally first (single-slot overwrite, no version bloat) to avoid repeated network reads.",
+    "downloading": "Downloading {percent}%…",
+    "updateCacheAndParse": "Update Local Cache & Parse Layers",
+    "downloadCacheAndParse": "Cache Locally & Parse Layers",
+    "skipCacheForceParse": "Skip cache and force parse directly",
+    "forceParseLayers": "Force Parse Full Layer Tree (Toggleable)",
+    "compositing": "Compositing…",
+    "visibleRatio": "Visible {visible}/{total}",
+    "showAll": "Show All",
+    "hideAll": "Hide All",
+    "resetTitle": "Restore original Photoshop composite",
+    "reset": "Reset",
+    "searchPlaceholder": "Search {count} layers or groups...",
+    "layerRowTitle": "{name} (Click to toggle visibility)",
+    "hideLayerTitle": "Hide this layer",
+    "showLayerTitle": "Show this layer",
+    "clippingMaskTitle": "Clipping mask layer",
+    "unnamedLayer": "(Layer #{index})",
+    "exitSoloTitle": "Exit Solo and restore previous state",
+    "soloTitle": "Show only this layer (Solo)",
+    "truncatedNote": "Note: Total layers exceed {count}; showing the first {count} layers.",
+    "compositeTip": "Tip: Layer compositing supports standard raster blend modes and clipping masks. For complex PS effects or adjustment layers, click Reset to compare with the original composite.",
+    "flatFileNote": "This PSD is a flattened single-layer file with no separate layers."
+  },
+  "sequence": {
+    "headerTitle": "Sequence / Sprite Sheet Player — {fileName}",
+    "modeFrames_one": "Sequence ({count} frame)",
+    "modeFrames_other": "Sequence ({count} frames)",
+    "modeFrames": "Sequence ({count} frames)",
+    "modeSheet": "Sprite Sheet",
+    "sliceGrid": "Grid",
+    "colsPrefix": "Cols",
+    "rowsPrefix": "Rows",
+    "framesPrefix": "Frm",
+    "cellSize": "Cell {width}×{height} px",
+    "frameIndicator": "Frame {current} / {total}",
+    "pause": "Pause",
+    "play": "Play",
+    "pingPong": "Ping-Pong",
+    "loop": "Loop",
+    "onionSkin": "Onion Skin",
+    "crosshair": "Crosshair"
+  }
+}

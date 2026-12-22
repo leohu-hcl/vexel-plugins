@@ -1,3 +1,22 @@
+import { pluginT } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
+
+export class SpineLocalizedError extends Error {
+  readonly i18nKey: string;
+  readonly i18nParams?: Record<string, string | number>;
+
+  constructor(
+    ctx: any,
+    i18nKey: string,
+    i18nParams?: Record<string, string | number>,
+  ) {
+    super(pluginT(ctx, i18nKey, i18nParams, zhFallback));
+    this.name = "SpineLocalizedError";
+    this.i18nKey = i18nKey;
+    this.i18nParams = i18nParams;
+  }
+}
+
 export type SpineRuntimeChannel = "3.8" | "4.0" | "4.1" | "4.2" | "4.3";
 
 export interface SpineRuntimeExports {
@@ -31,7 +50,7 @@ function resolveSpine38ScriptUrl(): string {
   }
 }
 
-function loadLegacySpine38Script(): Promise<SpineRuntimeExports> {
+function loadLegacySpine38Script(ctx?: any): Promise<SpineRuntimeExports> {
   return new Promise((resolve, reject) => {
     const win = window as any;
     if (win.spine && win.spine.webgl) {
@@ -46,10 +65,12 @@ function loadLegacySpine38Script(): Promise<SpineRuntimeExports> {
         if (win.spine?.webgl) {
           resolve({ channel: "3.8", core: win.spine, webgl: win.spine.webgl });
         } else {
-          reject(new Error("Spine 3.8 运行时脚本已加载但未暴露全局 window.spine.webgl"));
+          reject(new SpineLocalizedError(ctx, "runtime.spine38NoGlobal"));
         }
       });
-      existing.addEventListener("error", () => reject(new Error("加载 Spine 3.8 运行时脚本失败")));
+      existing.addEventListener("error", () =>
+        reject(new SpineLocalizedError(ctx, "runtime.spine38ScriptFailed")),
+      );
       return;
     }
     const script = document.createElement("script");
@@ -60,22 +81,25 @@ function loadLegacySpine38Script(): Promise<SpineRuntimeExports> {
       if (win.spine?.webgl) {
         resolve({ channel: "3.8", core: win.spine, webgl: win.spine.webgl });
       } else {
-        reject(new Error("Spine 3.8 运行时脚本未正确初始化"));
+        reject(new SpineLocalizedError(ctx, "runtime.spine38InitFailed"));
       }
     };
-    script.onerror = () => reject(new Error("无法加载内置 Spine 3.8 WebGL 运行时"));
+    script.onerror = () => reject(new SpineLocalizedError(ctx, "runtime.spine38LoadFailed"));
     document.head.appendChild(script);
   });
 }
 
 /** Lazily loads the exact matching Spine WebGL runtime chunk so initial plugin load stays lean. */
-export function loadSpineRuntime(channel: SpineRuntimeChannel): Promise<SpineRuntimeExports> {
+export function loadSpineRuntime(
+  channel: SpineRuntimeChannel,
+  ctx?: any,
+): Promise<SpineRuntimeExports> {
   const existing = loadedRuntimes.get(channel);
   if (existing) return existing;
 
   const task: Promise<SpineRuntimeExports> = (async () => {
     if (channel === "3.8") {
-      return loadLegacySpine38Script();
+      return loadLegacySpine38Script(ctx);
     }
     if (channel === "4.0") {
       const mod = await import("spine-webgl-40");
@@ -170,12 +194,12 @@ export function parseAtlasTextInfo(atlasText: string): {
   return { pages, pmaHint };
 }
 
-export function loadImageElement(url: string): Promise<HTMLImageElement> {
+export function loadImageElement(url: string, ctx?: any): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`加载 Spine 贴图页失败: ${url}`));
+    img.onerror = () => reject(new SpineLocalizedError(ctx, "runtime.textureLoadFailed", { url }));
     img.src = url;
   });
 }

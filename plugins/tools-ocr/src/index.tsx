@@ -1,4 +1,6 @@
 import { ScanText } from "lucide-react";
+import { bindPluginText } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import { OcrInspector, OcrOverlay } from "./OcrTool";
 
 async function ensureSharedIcons() {
@@ -18,7 +20,7 @@ const toolsOcrPlugin = {
 
     ctx.registerCanvasTool({
       id: "ocr",
-      title: "OCR识字",
+      title: bindPluginText(ctx, "tool.title", zhFallback),
       shortcut: "o",
       order: 30,
       layer: "image",
@@ -28,7 +30,7 @@ const toolsOcrPlugin = {
 
     ctx.registerInspectorPanel({
       id: "ocr-panel",
-      title: "本地 OCR 识字",
+      title: bindPluginText(ctx, "panel.title", zhFallback),
       order: 50,
       when: (asset: any) => asset?.kind === "image" || asset?.kind === "psd",
       Component: (props: any) => <OcrInspector {...props} ctx={ctx} />,

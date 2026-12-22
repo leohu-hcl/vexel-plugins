@@ -1,0 +1,63 @@
+{
+  "$manifest": {
+    "name": "Spine 3.8–4.3 WebGL Skeletal Animation Player",
+    "description": "Auto-detects Spine 3.8–4.3 skeleton versions and pairs sibling atlases and texture pages with animation, skin, speed, PMA, bone wireframe, frame capture, and lazy per-version runtimes.",
+    "tags": ["Tier 1 ESM", "Spine WebGL"],
+    "contributes": {
+      "assetViewers": {
+        "spine-webgl": { "title": "Spine WebGL" },
+        "spine-webgl-json": { "title": "Spine WebGL" }
+      }
+    }
+  },
+  "viewer": {
+    "title": "Spine WebGL"
+  },
+  "fallback": {
+    "plainJson": "Plain JSON source (no sibling Spine .atlas found)"
+  },
+  "loading": {
+    "withVersion": "Loading Spine {version} WebGL runtime...",
+    "generic": "Loading Spine WebGL runtime..."
+  },
+  "controls": {
+    "skinOption": "Skin: {name}",
+    "bones": "Bones",
+    "pma": "PMA",
+    "copyFrameTitle": "Capture current animation frame to clipboard",
+    "resetViewTitle": "Reset view",
+    "play": "Play",
+    "pause": "Pause",
+    "loop": "Loop",
+    "setupPose": "Setup"
+  },
+  "bg": {
+    "checker": "Checker",
+    "studio": "Neutral Gray",
+    "dark": "Pure Black",
+    "light": "Light Gray"
+  },
+  "toast": {
+    "frameCopied": "Copied current Spine frame ({anim}) to clipboard",
+    "frameCopyFailed": "Failed to copy current frame: {error}"
+  },
+  "error": {
+    "bundleTitle": "Unable to assemble Spine bundle",
+    "parseTitle": "Spine WebGL parse failed",
+    "missingBundleFiles": "No paired .atlas/.atlas.txt atlas and .skel/.skel.bytes/.json skeleton found in this folder",
+    "readBundleFailed": "Failed to read sibling Spine bundle: {error}",
+    "atlasFetchFailed": "Failed to load atlas (HTTP {status})",
+    "skeletonFetchFailed": "Failed to load skeleton (HTTP {status})",
+    "noAtlasPages": "No texture pages found in .atlas file",
+    "missingTextures": "Missing Spine texture pages in folder: {pages}",
+    "webglInitFailed": "Failed to initialize WebGL context",
+    "frameCaptureFailed": "Failed to export frame screenshot"
+  },
+  "runtime": {
+    "spine38NoGlobal": "Spine 3.8 runtime script loaded without exposing window.spine.webgl",
+    "spine38ScriptFailed": "Failed to load Spine 3.8 runtime script",
+    "spine38InitFailed": "Spine 3.8 runtime script failed to initialize properly",
+    "spine38LoadFailed": "Unable to load bundled Spine 3.8 WebGL runtime",
+    "textureLoadFailed": "Failed to load Spine texture page: {url}"
+  }
+}

@@ -176,6 +176,8 @@ fn main() {
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut out = io::BufWriter::new(stdout.lock());
+    let mut _current_locale =
+        std::env::var("VEXEL_LOCALE").unwrap_or_else(|_| "zh-CN".to_string());
 
     for line in stdin.lock().lines() {
         let Ok(raw) = line else { break };
@@ -196,6 +198,16 @@ fn main() {
                 continue;
             }
         };
+
+        // Handle JSON-RPC 2.0 notifications (no id) silently without replying
+        if req.id.is_null() {
+            if req.method == "vexel/localeChanged" {
+                if let Some(loc) = req.params.get("locale").and_then(|v| v.as_str()) {
+                    _current_locale = loc.to_string();
+                }
+            }
+            continue;
+        }
 
         let resp = match handle_method(&data_dir, &req.method, req.params) {
             Ok(result) => json!({

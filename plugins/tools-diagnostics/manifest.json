@@ -1,13 +1,18 @@
 {
   "id": "vexel.tools.diagnostics",
   "name": "L3 插件沙箱自检面板",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "apiVersion": "1.0",
   "tier": "external_esm",
-  "author": "Vexel Official",
-  "description": "用于实时验证 ErrorBoundary 局部容错降级与 Rust CapabilityGatekeeper 越权拦截行为的官方诊断插件。",
+  "author": "Vexel",
+  "description": "用于实时验证 ErrorBoundary 局部容错降级与 Rust CapabilityGatekeeper 越权拦截行为的诊断插件。",
   "frontend": {
     "entry": "frontend/index.mjs"
+  },
+  "locales": {
+    "default": "zh-CN",
+    "supported": ["zh-CN", "en"],
+    "dir": "locales"
   },
   "activationEvents": [
     "onView:diagnostics",
@@ -17,7 +22,7 @@
     "storage:plugin-kv",
     "ui:toast"
   ],
-  "tags": ["Tier 1 ESM", "Official", "Diagnostics"],
+  "tags": ["Tier 1 ESM", "Diagnostics"],
   "contributes": {
     "activityRail": [
       {

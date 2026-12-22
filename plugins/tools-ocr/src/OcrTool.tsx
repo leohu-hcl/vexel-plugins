@@ -1,6 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Copy, Download, Loader2, ScanText } from "lucide-react";
 import { Button, InspectorSection, Select, StatusPill } from "@vexel/ui-kit";
+import { usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type { AssetEntry, OcrImageResult, OcrModelVariant, OcrStatus, PluginContext } from "./types";
 import { assetKeyOf, ocrStore } from "./ocrStore";
 
@@ -35,6 +37,7 @@ export function OcrOverlay({
   asset: AssetEntry;
   active: boolean;
 }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const snap = useOcrSnapshot();
   const key = assetKeyOf(asset);
   const result = snap.ocrResultsMap[key];
@@ -61,12 +64,15 @@ export function OcrOverlay({
               ocrStore.patch({ ocrSelectedIdx: idx });
               try {
                 await navigator.clipboard.writeText(line.text);
-                ctx.host.toast("success", `已复制识别文字：${line.text}`);
+                ctx.host.toast("success", t("toast.copiedRecognized", { text: line.text }));
               } catch {
                 // ignore
               }
             }}
-            title={`${line.text} (${Math.round(line.confidence * 100)}%) — 点击复制`}
+            title={t("overlay.boxTooltip", {
+              text: line.text,
+              confidence: Math.round(line.confidence * 100),
+            })}
             className={`absolute pointer-events-auto cursor-pointer border transition-colors ${
               selected
                 ? "border-vx-studio bg-vx-studio/28 ring-1 ring-vx-studio"
@@ -86,6 +92,7 @@ export function OcrInspector({
   ctx: PluginContext;
   asset: AssetEntry | null;
 }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const snap = useOcrSnapshot();
   const [activeToolId, setActiveToolId] = useState<string | null>(() =>
     ctx.host.contributions.getActiveCanvasToolId(),
@@ -126,7 +133,7 @@ export function OcrInspector({
 
   const handleDownloadModels = async () => {
     ocrStore.patch({ ocrDownloading: true, ocrError: null });
-    ctx.host.toast("info", `正在下载 PP-OCRv5 (${snap.ocrVariant}) 离线模型...`);
+    ctx.host.toast("info", t("toast.downloadingModels", { variant: snap.ocrVariant }));
     try {
       const legacyModelsDir = await getLegacyModelsDir(ctx);
       const st = await ctx.host.call<OcrStatus>("rpc", "ocr.downloadModels", {
@@ -135,10 +142,10 @@ export function OcrInspector({
         legacyModelsDir,
       });
       ocrStore.patch({ ocrStatus: st, ocrDownloading: false });
-      ctx.host.toast("success", "PP-OCRv5 离线模型下载就绪");
+      ctx.host.toast("success", t("toast.modelsReady"));
     } catch (err) {
       ocrStore.patch({ ocrDownloading: false, ocrError: String(err) });
-      ctx.host.toast("error", `模型下载失败: ${String(err)}`);
+      ctx.host.toast("error", t("toast.downloadFailed", { error: String(err) }));
     }
   };
 
@@ -166,11 +173,11 @@ export function OcrInspector({
       ocrStore.patch({ ocrRunning: false });
       ctx.host.toast(
         "success",
-        `OCR 完成：识别 ${res.lines.length} 行文字 (${res.durationMs}ms)`,
+        t("toast.ocrComplete", { count: res.lines.length, ms: res.durationMs }),
       );
     } catch (err) {
       ocrStore.patch({ ocrRunning: false, ocrError: String(err) });
-      ctx.host.toast("error", `OCR 识别失败: ${String(err)}`);
+      ctx.host.toast("error", t("toast.ocrFailed", { error: String(err) }));
     }
   };
 
@@ -178,26 +185,28 @@ export function OcrInspector({
     if (!result || result.lines.length === 0) return;
     try {
       await navigator.clipboard.writeText(result.lines.map((l) => l.text).join("\n"));
-      ctx.host.toast("success", `已复制全部 ${result.lines.length} 行文字`);
+      ctx.host.toast("success", t("toast.copiedAll", { count: result.lines.length }));
     } catch (e) {
-      ctx.host.toast("error", `复制失败: ${String(e)}`);
+      ctx.host.toast("error", t("toast.copyFailed", { error: String(e) }));
     }
   };
 
   return (
     <InspectorSection
-      title="Local OCR (O)"
+      title={t("inspector.sectionTitle")}
       right={
         snap.ocrStatus ? (
           <StatusPill tone={snap.ocrStatus.ready ? "approved" : "pending"}>
-            {snap.ocrStatus.ready ? "模型就绪" : `缺 ${snap.ocrStatus.missingFiles.length} 文件`}
+            {snap.ocrStatus.ready
+              ? t("inspector.statusReady")
+              : t("inspector.statusMissing", { count: snap.ocrStatus.missingFiles.length })}
           </StatusPill>
         ) : null
       }
     >
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2 text-[11px]">
-          <span className="text-vx-ink-soft">PP-OCRv5 规格</span>
+          <span className="text-vx-ink-soft">{t("inspector.variantLabel")}</span>
           <Select
             size="sm"
             value={snap.ocrVariant}
@@ -206,8 +215,8 @@ export function OcrInspector({
             }
             className="vx-mono text-[10.5px]"
           >
-            <option value="mobile">Mobile (~21MB)</option>
-            <option value="server">Server (~172MB)</option>
+            <option value="mobile">{t("inspector.variantMobile")}</option>
+            <option value="server">{t("inspector.variantServer")}</option>
           </Select>
         </div>
 
@@ -227,7 +236,7 @@ export function OcrInspector({
               }
               onClick={handleDownloadModels}
             >
-              {snap.ocrDownloading ? "下载模型中..." : "一键下载离线模型"}
+              {snap.ocrDownloading ? t("inspector.downloadingBtn") : t("inspector.downloadBtn")}
             </Button>
           ) : (
             <Button
@@ -244,7 +253,7 @@ export function OcrInspector({
               }
               onClick={handleRecognize}
             >
-              {snap.ocrRunning ? "ONNX 推理中..." : "识别原图文字"}
+              {snap.ocrRunning ? t("inspector.runningBtn") : t("inspector.recognizeBtn")}
             </Button>
           )}
         </div>
@@ -257,7 +266,10 @@ export function OcrInspector({
           <div className="flex flex-col gap-1.5 pt-1">
             <div className="flex items-center justify-between text-[10.5px] vx-mono text-vx-ink-muted">
               <span>
-                {result.lines.length} 行 · {result.durationMs}ms{result.tiled ? " · 滑窗切片" : ""}
+                {t(result.tiled ? "inspector.resultSummaryTiled" : "inspector.resultSummary", {
+                  count: result.lines.length,
+                  ms: result.durationMs,
+                })}
               </span>
               {result.lines.length > 0 && (
                 <button
@@ -266,13 +278,13 @@ export function OcrInspector({
                   className="text-vx-studio hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                 >
                   <Copy className="w-2.5 h-2.5" />
-                  <span>复制全部</span>
+                  <span>{t("inspector.copyAll")}</span>
                 </button>
               )}
             </div>
 
             {result.lines.length === 0 ? (
-              <div className="text-[11px] text-vx-ink-muted">未检测到有效文字区域</div>
+              <div className="text-[11px] text-vx-ink-muted">{t("inspector.noTextDetected")}</div>
             ) : (
               <div className="max-h-56 overflow-y-auto rounded-[6px] border border-vx-line bg-vx-ground p-1 flex flex-col gap-0.5">
                 {result.lines.map((line, idx) => (
@@ -283,7 +295,7 @@ export function OcrInspector({
                       ocrStore.patch({ ocrSelectedIdx: idx });
                       try {
                         await navigator.clipboard.writeText(line.text);
-                        ctx.host.toast("success", `已复制：${line.text}`);
+                        ctx.host.toast("success", t("toast.copiedLine", { text: line.text }));
                       } catch {
                         // ignore
                       }

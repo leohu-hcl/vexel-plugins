@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { ClipboardCheck, Database } from "lucide-react";
+import { bindPluginText, usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type { PluginContext, ReviewStatus } from "./types";
 import { callReviewRpc } from "./reviewClient";
 import { emitReviewLocalUpdates, type ReviewRecordUpdate } from "./reviewEvents";
@@ -34,6 +36,7 @@ function formatBytes(b: number): string {
 }
 
 function ReviewStorageSection({ ctx }: { ctx: PluginContext }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const [info, setInfo] = useState<{ dbPath: string; dbBytes: number } | null>(null);
   useEffect(() => {
     let alive = true;
@@ -52,9 +55,9 @@ function ReviewStorageSection({ ctx }: { ctx: PluginContext }) {
       <div className="min-w-0 flex items-center gap-2">
         <Database className="w-3.5 h-3.5 text-vx-studio shrink-0" />
         <div className="min-w-0">
-          <div className="text-vx-ink font-medium">审核门禁 SQLite 数据库（外部插件 .data/）</div>
+          <div className="text-vx-ink font-medium">{t("storage.dbTitle")}</div>
           <div className="vx-mono text-[10.5px] text-vx-ink-muted truncate">
-            {info?.dbPath ?? "加载中…"}
+            {info?.dbPath ?? t("storage.loading")}
           </div>
         </div>
       </div>
@@ -71,8 +74,8 @@ const workflowReviewPlugin = {
 
     ctx.registerActivityRail({
       id: "workflow-review",
-      title: "审核门禁",
-      shortLabel: "审核",
+      title: bindPluginText(ctx, "view.title", zhFallback),
+      shortLabel: bindPluginText(ctx, "view.shortLabel", zhFallback),
       roles: ["review"],
       handlesIntents: ["review.openGate"],
       icon: <ClipboardCheck className="w-4 h-4" />,
@@ -97,7 +100,7 @@ const workflowReviewPlugin = {
 
     ctx.registerInspectorPanel({
       id: "workflow-review.gate",
-      title: "审核门禁",
+      title: bindPluginText(ctx, "inspector.title", zhFallback),
       order: 25,
       when: (asset: any, workspace: any) => Boolean(asset && workspace),
       Component: makeReviewInspectorPanel(ctx),
@@ -105,7 +108,7 @@ const workflowReviewPlugin = {
 
     ctx.registerSettingsSection({
       id: "workflow-review.storage",
-      title: "审核门禁数据（reviews.db）",
+      title: bindPluginText(ctx, "storage.sectionTitle", zhFallback),
       scope: "storage",
       order: 45,
       Component: () => <ReviewStorageSection ctx={ctx} />,
@@ -113,8 +116,8 @@ const workflowReviewPlugin = {
 
     ctx.registerCommand({
       id: "workflow-review.open",
-      title: "打开审核门禁 / 切图体检 / Unity 同步台",
-      category: "Review",
+      title: bindPluginText(ctx, "command.open", zhFallback),
+      category: bindPluginText(ctx, "command.category", zhFallback),
       run: () => ctx.host.focusView("workflow-review"),
     });
   },

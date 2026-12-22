@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowUpRight, Camera, Check, Download, MapPin, Trash2, X } from "lucide-react";
 import { Button, Input, InspectorSection } from "@vexel/ui-kit";
+import { usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type { CanvasToolOverlayProps, InspectorPanelProps, PluginContext } from "./types";
 import {
   assetKeyOf,
@@ -30,6 +32,7 @@ export function AnnotationOverlay({
   active,
   imageEl,
 }: CanvasToolOverlayProps & { ctx: PluginContext }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const snap = useToolsSnapshot();
   const layerRef = useRef<HTMLDivElement | null>(null);
   const [dragBox, setDragBox] = useState<{ sx: number; sy: number; ex: number; ey: number } | null>(
@@ -257,7 +260,9 @@ export function AnnotationOverlay({
                   className="absolute left-1/2 top-6 -translate-x-1/2 z-40 w-56 rounded-[8px] bg-vx-hud border border-white/[0.11] shadow-[0_12px_32px_rgba(0,0,0,0.5)] p-2.5 text-[11px] text-vx-ink flex flex-col gap-2"
                 >
                   <div className="flex items-center justify-between text-[10px] text-vx-ink-muted">
-                    <span className="text-[#fca5a5] font-semibold">标注 #{a.seqNo}</span>
+                    <span className="text-[#fca5a5] font-semibold">
+                      {t("annotation.pinTitle", { seq: a.seqNo })}
+                    </span>
                     <button
                       type="button"
                       onClick={() => setSelectedId(null)}
@@ -276,7 +281,7 @@ export function AnnotationOverlay({
                       }}
                       className="text-[10.5px] text-[#6ee7b7] hover:underline cursor-pointer"
                     >
-                      {a.resolved ? "重开" : "标记已修"}
+                      {a.resolved ? t("annotation.reopen") : t("annotation.markResolved")}
                     </button>
                     <button
                       type="button"
@@ -286,7 +291,7 @@ export function AnnotationOverlay({
                       }}
                       className="text-[10.5px] text-[#fca5a5] hover:underline cursor-pointer"
                     >
-                      删除
+                      {t("annotation.delete")}
                     </button>
                   </div>
                 </div>
@@ -311,10 +316,10 @@ export function AnnotationOverlay({
           <div className="flex items-center justify-between text-[10.5px] text-[#fca5a5] font-medium">
             <span>
               {draft.kind === "rect"
-                ? "新建红框标注"
+                ? t("annotation.newRect")
                 : draft.kind === "arrow"
-                  ? "新建箭头标注"
-                  : "新建图钉标注"}
+                  ? t("annotation.newArrow")
+                  : t("annotation.newPin")}
             </span>
             <button
               type="button"
@@ -333,15 +338,15 @@ export function AnnotationOverlay({
               if (e.key === "Enter") commitDraft();
               else if (e.key === "Escape") setDraft(null);
             }}
-            placeholder="输入返修说明（Enter 确认）..."
+            placeholder={t("annotation.draftPlaceholder")}
             className="w-full text-[11.5px]"
           />
           <div className="flex justify-end gap-1.5">
             <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
-              取消
+              {t("annotation.cancel")}
             </Button>
             <Button size="sm" variant="danger" disabled={!draftText.trim()} onClick={commitDraft}>
-              添加
+              {t("annotation.add")}
             </Button>
           </div>
         </div>
@@ -354,6 +359,7 @@ export function AnnotationInspector({
   ctx,
   asset,
 }: InspectorPanelProps & { ctx: PluginContext }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const snap = useToolsSnapshot();
   const [activeToolId, setActiveToolId] = useState<string | null>(() =>
     ctx.host.contributions.getActiveCanvasToolId(),
@@ -380,15 +386,15 @@ export function AnnotationInspector({
   const handleCopyPng = async () => {
     const img = snap.activeImageKey === key ? snap.activeImageEl : null;
     if (!img) {
-      ctx.host.toast("info", "请先在舞台中打开该图片再合成导出");
+      ctx.host.toast("info", t("annotation.toast.openInStageFirst"));
       return;
     }
     try {
-      const blob = await composeAnnotatedPngBlob(img, asset.assetRef.relPath, items);
+      const blob = await composeAnnotatedPngBlob(img, asset.assetRef.relPath, items, ctx);
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      ctx.host.toast("success", "已将合成返修标注图复制到剪贴板，可直接 Ctrl+V 发群");
+      ctx.host.toast("success", t("annotation.toast.copiedPng"));
     } catch (e) {
-      ctx.host.toast("error", `复制返修图失败: ${String(e)}`);
+      ctx.host.toast("error", t("annotation.toast.copyPngFailed", { error: String(e) }));
     }
   };
 
@@ -396,23 +402,23 @@ export function AnnotationInspector({
     const img = snap.activeImageKey === key ? snap.activeImageEl : null;
     if (!img) return;
     try {
-      const blob = await composeAnnotatedPngBlob(img, asset.assetRef.relPath, items);
+      const blob = await composeAnnotatedPngBlob(img, asset.assetRef.relPath, items, ctx);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       a.download = `annotated_${asset.assetRef.relPath.split("/").pop() ?? "export"}.png`;
       a.click();
       URL.revokeObjectURL(url);
-      ctx.host.toast("success", "已导出合成返修标注 PNG");
+      ctx.host.toast("success", t("annotation.toast.exportedPng"));
     } catch (e) {
-      ctx.host.toast("error", `导出 PNG 失败: ${String(e)}`);
+      ctx.host.toast("error", t("annotation.toast.exportPngFailed", { error: String(e) }));
     }
   };
 
   return (
     <InspectorSection
-      title="Annotations (A)"
-      right={<span className="vx-mono text-[10px]">{items.length} 条</span>}
+      title={t("annotation.sectionTitle")}
+      right={<span className="vx-mono text-[10px]">{t("annotation.count", { count: items.length })}</span>}
     >
       <div className="flex flex-col gap-2">
         <div className="flex gap-1.5">
@@ -422,7 +428,7 @@ export function AnnotationInspector({
             icon={<MapPin className="w-3 h-3" />}
             onClick={() => canvasToolsStore.patch({ annotationDrawMode: "pin-rect" })}
           >
-            图钉 / 红框
+            {t("annotation.modePinRect")}
           </Button>
           <Button
             size="sm"
@@ -430,15 +436,15 @@ export function AnnotationInspector({
             icon={<ArrowUpRight className="w-3 h-3" />}
             onClick={() => canvasToolsStore.patch({ annotationDrawMode: "arrow" })}
           >
-            箭头
+            {t("annotation.modeArrow")}
           </Button>
         </div>
 
         {items.length === 0 ? (
           <div className="text-[11px] text-vx-ink-muted">
             {snap.annotationDrawMode === "arrow"
-              ? "在图片上拖拽绘制红色指示箭头"
-              : "单击打编号图钉，拖拽画区域红框"}
+              ? t("annotation.hintArrow")
+              : t("annotation.hintPinRect")}
           </div>
         ) : (
           <div className="flex flex-col gap-1 max-h-48 overflow-y-auto">
@@ -484,11 +490,12 @@ export function AnnotationInspector({
               icon={<Camera className="w-3 h-3" />}
               onClick={handleCopyPng}
             >
-              复制返修图
+              {t("annotation.copyImage")}
             </Button>
             <Button
               size="sm"
               variant="secondary"
+              title={t("annotation.downloadImageTitle")}
               icon={<Download className="w-3 h-3" />}
               onClick={handleDownloadPng}
             />

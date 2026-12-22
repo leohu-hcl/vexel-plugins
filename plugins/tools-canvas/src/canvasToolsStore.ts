@@ -1,4 +1,6 @@
-import type { AssetEntry } from "./types";
+import { pluginT } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
+import type { AssetEntry, PluginContext } from "./types";
 
 export type NineSliceEdge = "left" | "right" | "top" | "bottom";
 export type NineSliceSymmetry = "hv" | "all" | "free";
@@ -225,10 +227,13 @@ export async function composeAnnotatedPngBlob(
   img: HTMLImageElement,
   relPath: string,
   annotations: CanvasAnnotation[],
+  ctx?: PluginContext,
 ): Promise<Blob> {
   const natW = img.naturalWidth;
   const natH = img.naturalHeight;
-  if (!natW || !natH) throw new Error("图片尚未加载完成");
+  if (!natW || !natH) {
+    throw new Error(pluginT(ctx, "annotation.export.imageNotLoaded", undefined, zhFallback));
+  }
 
   const maxSide = 1600;
   let drawW = natW;
@@ -244,8 +249,10 @@ export async function composeAnnotatedPngBlob(
   const imgLeft = Math.round((stageW - drawW) / 2);
   const imgTop = Math.round((stageH - drawH) / 2);
 
+  const resolvedTag = pluginT(ctx, "annotation.export.resolvedTag", undefined, zhFallback);
+  const emptyComment = pluginT(ctx, "annotation.export.emptyComment", undefined, zhFallback);
   const lines = annotations.map(
-    (a) => `#${a.seqNo}${a.resolved ? " [已修]" : ""}  ${a.comment || "(未填说明)"}`,
+    (a) => `#${a.seqNo}${a.resolved ? ` ${resolvedTag}` : ""}  ${a.comment || emptyComment}`,
   );
   const headerH = 38;
   const legendLineH = 24;
@@ -255,7 +262,9 @@ export async function composeAnnotatedPngBlob(
   cvs.width = stageW;
   cvs.height = headerH + stageH + footerH;
   const c = cvs.getContext("2d");
-  if (!c) throw new Error("Canvas 初始化失败");
+  if (!c) {
+    throw new Error(pluginT(ctx, "annotation.export.canvasInitFailed", undefined, zhFallback));
+  }
 
   c.fillStyle = "#0f1011";
   c.fillRect(0, 0, stageW, headerH);
@@ -263,7 +272,11 @@ export async function composeAnnotatedPngBlob(
   c.fillRect(0, 0, 5, headerH);
   c.fillStyle = "#f7f8f8";
   c.font = '600 13px "Segoe UI Variable Text", "Microsoft YaHei UI", sans-serif';
-  c.fillText(`Vexel 返修标注 · ${relPath}  (${natW}×${natH})`, 16, 24);
+  c.fillText(
+    pluginT(ctx, "annotation.export.header", { relPath, width: natW, height: natH }, zhFallback),
+    16,
+    24,
+  );
 
   c.fillStyle = "#131416";
   c.fillRect(0, headerH, stageW, stageH);
@@ -350,7 +363,9 @@ export async function composeAnnotatedPngBlob(
   });
 
   const blob = await new Promise<Blob | null>((resolve) => cvs.toBlob(resolve, "image/png"));
-  if (!blob) throw new Error("生成标注图 PNG 失败");
+  if (!blob) {
+    throw new Error(pluginT(ctx, "annotation.export.pngFailed", undefined, zhFallback));
+  }
   return blob;
 }
 

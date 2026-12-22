@@ -3,43 +3,102 @@ const { react: React, uiKit, loadIcons } = shared;
 const { createElement: h, useState } = React;
 const { Button, StatusPill } = uiKit;
 
-function makeDiagnosticsView(ctx, icons) {
+const FALLBACK_MESSAGES = {
+  "view.title": "Sandbox Diagnostics",
+  "view.shortLabel": "Diag",
+  "command.category": "Diagnostics",
+  "command.pingKv": "Diagnostics: Verify Isolated Plugin KV Storage",
+  "panel.title": "L3 Plugin Security & Fault-Isolation Console",
+  "panel.gatekeeperOnline": "Gatekeeper Online",
+  "panel.descPrefix": "This plugin only declares ",
+  "panel.descAnd": " and ",
+  "panel.descOmitted": ", intentionally omitting ",
+  "panel.descSuffix": ".",
+  "actions.testKv": "Test Authorized KV Read/Write",
+  "actions.testUnauthorizedFs": "Test Unauthorized fs.readText (Should Block)",
+  "actions.simulateCrash": "Simulate Render Crash (Test Fault Isolation)",
+  "log.ready": "Ready: verify ErrorBoundary fault isolation and Rust CapabilityGatekeeper enforcement in real time.",
+  "log.kvOk": "[OK] storage:plugin-kv read/write succeeded → last_ping = \"{value}\"",
+  "log.kvErr": "[ERR] KV call failed: {error}",
+  "log.fsUnexpected": "[UNEXPECTED] Unauthorized fs.readText unexpectedly succeeded!",
+  "log.fsBlocked": "[BLOCKED ✓] Unauthorized fs.readText blocked by CapabilityGatekeeper → {error}",
+  "toast.kvOk": "KV primitive read/write succeeded: {value}",
+  "toast.fsBlocked": "CapabilityGatekeeper blocked unauthorized fs:workspace-read call",
+  "toast.cmdKvOk": "Isolated plugin KV write succeeded",
+  "crash.error": "Simulated plugin render panic inside vexel.tools.diagnostics!",
+};
+
+function interpolate(tpl, params) {
+  if (!params) return tpl;
+  return String(tpl).replace(/\{([a-zA-Z0-9_.-]+)\}/g, (m, k) =>
+    params[k] === undefined || params[k] === null ? m : String(params[k]),
+  );
+}
+
+function createI18nHelper(ctx) {
+  const fallbackT = (key, params, fb) => interpolate(fb ?? FALLBACK_MESSAGES[key] ?? key, params);
+  return {
+    t: (key, params, fb) =>
+      ctx?.i18n?.t ? ctx.i18n.t(key, params, fb ?? FALLBACK_MESSAGES[key]) : fallbackT(key, params, fb),
+    bind: (key, params, fb) =>
+      ctx?.i18n?.bind ? ctx.i18n.bind(key, params, fb ?? FALLBACK_MESSAGES[key]) : fallbackT(key, params, fb),
+    useTranslation: () => {
+      if (ctx?.i18n?.useTranslation) {
+        const res = ctx.i18n.useTranslation();
+        return { ...res, t: (key, params, fb) => res.t(key, params, fb ?? FALLBACK_MESSAGES[key]) };
+      }
+      return {
+        locale: "en",
+        t: fallbackT,
+        formatDate: (input, opts) => {
+          const d = input instanceof Date ? input : new Date(input);
+          try { return new Intl.DateTimeFormat("en", opts).format(d); } catch { return d.toLocaleTimeString(); }
+        },
+      };
+    },
+  };
+}
+
+function makeDiagnosticsView(ctx, icons, i18n) {
   const Bug = icons?.Bug;
   const KeyRound = icons?.KeyRound;
   const ShieldAlert = icons?.ShieldAlert;
   const Sparkles = icons?.Sparkles;
 
   return function DiagnosticsView() {
+    const { t, formatDate } = i18n.useTranslation();
     const [shouldCrash, setShouldCrash] = useState(false);
-    const [log, setLog] = useState([
-      "准备就绪：可实时验证 ErrorBoundary 容错与 Rust CapabilityGatekeeper 越权拦截。",
-    ]);
+    const [log, setLog] = useState([{ tone: "normal", key: "log.ready" }]);
 
     if (shouldCrash) {
-      throw new Error("Simulated plugin render panic inside vexel.tools.diagnostics!");
+      throw new Error(t("crash.error"));
     }
 
-    const append = (line) => setLog((prev) => [...prev.slice(-7), line]);
+    const append = (entry) => setLog((prev) => [...prev.slice(-7), entry]);
 
     const testAuthorizedKv = async () => {
       try {
-        const ts = new Date().toLocaleTimeString();
+        const ts = formatDate(new Date(), {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        });
         await ctx.host.call("kv", "set", { key: "last_ping", value: ts });
         const got = await ctx.host.call("kv", "get", { key: "last_ping" });
-        append(`[OK] storage:plugin-kv 读写成功 → last_ping = "${got}"`);
-        ctx.host.toast("success", `KV 原语读写成功: ${got}`);
+        append({ tone: "ok", key: "log.kvOk", params: { value: got } });
+        ctx.host.toast("success", t("toast.kvOk", { value: got }));
       } catch (err) {
-        append(`[ERR] KV 调用失败: ${String(err)}`);
+        append({ tone: "error", key: "log.kvErr", params: { error: String(err) } });
       }
     };
 
     const testUnauthorizedFs = async () => {
       try {
         await ctx.host.call("fs", "readText", { workspaceId: "any", relPath: "secret.txt" });
-        append("[UNEXPECTED] 未授权 fs.readText 竟然通过了！");
+        append({ tone: "normal", key: "log.fsUnexpected" });
       } catch (err) {
-        append(`[BLOCKED ✓] 越权 fs.readText 已被权限网关拦截 → ${String(err)}`);
-        ctx.host.toast("info", "权限网关成功拦截未授权的 fs:workspace-read 调用");
+        append({ tone: "blocked", key: "log.fsBlocked", params: { error: String(err) } });
+        ctx.host.toast("info", t("toast.fsBlocked"));
       }
     };
 
@@ -56,20 +115,20 @@ function makeDiagnosticsView(ctx, icons) {
             "div",
             { className: "flex items-center gap-2" },
             Sparkles && h(Sparkles, { className: "w-4 h-4 text-vx-studio" }),
-            h("h2", { className: "vx-display text-[14px] font-semibold tracking-[-0.015em] text-vx-ink" }, "L3 插件安全与容错实时验证台"),
+            h("h2", { className: "vx-display text-[14px] font-semibold tracking-[-0.015em] text-vx-ink" }, t("panel.title")),
           ),
-          h(StatusPill, { tone: "approved" }, "权限网关在线"),
+          h(StatusPill, { tone: "approved" }, t("panel.gatekeeperOnline")),
         ),
         h(
           "p",
           { className: "text-[12px] text-vx-ink-soft leading-relaxed" },
-          "本插件只声明了 ",
+          t("panel.descPrefix"),
           h("code", { className: "vx-mono text-vx-ink" }, "storage:plugin-kv"),
-          " 与 ",
+          t("panel.descAnd"),
           h("code", { className: "vx-mono text-vx-ink" }, "ui:toast"),
-          "，刻意未声明 ",
+          t("panel.descOmitted"),
           h("code", { className: "vx-mono text-vx-ink" }, "fs:workspace-read"),
-          "。",
+          t("panel.descSuffix"),
         ),
         h(
           "div",
@@ -81,7 +140,7 @@ function makeDiagnosticsView(ctx, icons) {
               icon: KeyRound ? h(KeyRound, { className: "w-3.5 h-3.5" }) : undefined,
               onClick: () => void testAuthorizedKv(),
             },
-            "测试已授权 KV 读写",
+            t("actions.testKv"),
           ),
           h(
             Button,
@@ -90,7 +149,7 @@ function makeDiagnosticsView(ctx, icons) {
               icon: ShieldAlert ? h(ShieldAlert, { className: "w-3.5 h-3.5 text-vx-warn" }) : undefined,
               onClick: () => void testUnauthorizedFs(),
             },
-            "测试越权 fs.readText（应拦截）",
+            t("actions.testUnauthorizedFs"),
           ),
           h(
             Button,
@@ -99,24 +158,25 @@ function makeDiagnosticsView(ctx, icons) {
               icon: Bug ? h(Bug, { className: "w-3.5 h-3.5" }) : undefined,
               onClick: () => setShouldCrash(true),
             },
-            "模拟插件渲染崩溃（验证局部降级）",
+            t("actions.simulateCrash"),
           ),
         ),
         h(
           "div",
           { className: "rounded-[6px] border border-vx-line bg-vx-ground p-3 vx-mono text-[11px] text-vx-ink-soft flex flex-col gap-1.5 min-h-[112px]" },
-          log.map((line, i) =>
+          log.map((entry, i) =>
             h(
               "div",
               {
                 key: i,
-                className: line.startsWith("[OK]")
-                  ? "text-[#6ee7b7]"
-                  : line.startsWith("[BLOCKED")
-                    ? "text-[#fcd34d]"
-                    : "",
+                className:
+                  entry.tone === "ok"
+                    ? "text-[#6ee7b7]"
+                    : entry.tone === "blocked"
+                      ? "text-[#fcd34d]"
+                      : "",
               },
-              line,
+              t(entry.key, entry.params),
             ),
           ),
         ),
@@ -134,24 +194,25 @@ export default {
       // Fallback gracefully if icon chunk fails
     }
     const Bug = icons?.Bug;
+    const i18n = createI18nHelper(ctx);
 
     ctx.registerActivityRail({
       id: "diagnostics",
-      title: "沙箱自检",
-      shortLabel: "自检",
+      title: i18n.bind("view.title"),
+      shortLabel: i18n.bind("view.shortLabel"),
       hiddenInRail: true,
       icon: Bug ? h(Bug, { className: "w-4 h-4" }) : h("span", { className: "vx-mono text-[10px]" }, "DIAG"),
       order: 90,
-      renderView: makeDiagnosticsView(ctx, icons),
+      renderView: makeDiagnosticsView(ctx, icons, i18n),
     });
 
     ctx.registerCommand({
       id: "diagnostics.pingKv",
-      title: "自检：验证插件隔离 KV 存储",
-      category: "Diagnostics",
+      title: i18n.bind("command.pingKv"),
+      category: i18n.bind("command.category"),
       run: async () => {
         await ctx.host.call("kv", "set", { key: "cmd_ping", value: Date.now() });
-        ctx.host.toast("success", "插件隔离 KV 写入成功");
+        ctx.host.toast("success", i18n.t("toast.cmdKvOk"));
       },
     });
   },

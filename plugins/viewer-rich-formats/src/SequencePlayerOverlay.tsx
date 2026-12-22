@@ -11,6 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { Button, NumericField, Select, Slider } from "@vexel/ui-kit";
+import { usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type { AssetEntry, AssetRef, CanvasToolOverlayProps, PluginContext, ScopedDirEntry } from "./types";
 
 type PlayerMode = "frames" | "sheet";
@@ -48,6 +50,7 @@ export function SequencePlayerOverlay({
   streamUrl,
   onClose,
 }: CanvasToolOverlayProps & { ctx: PluginContext }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [mode, setMode] = useState<PlayerMode>("sheet");
   const [siblingFrames, setSiblingFrames] = useState<{ label: string; url: string }[]>([]);
@@ -291,7 +294,7 @@ export function SequencePlayerOverlay({
           <div className="flex items-center gap-2 min-w-0">
             <Film className="w-4 h-4 text-vx-studio shrink-0" />
             <span className="text-[12.5px] font-semibold text-vx-ink truncate">
-              序列帧 / 雪碧图播放器 — {fileName}
+              {t("sequence.headerTitle", { fileName })}
             </span>
           </div>
 
@@ -305,7 +308,7 @@ export function SequencePlayerOverlay({
                   setFrameIdx(0);
                 }}
               >
-                多图序列 ({siblingFrames.length}帧)
+                {t("sequence.modeFrames", { count: siblingFrames.length })}
               </Button>
             )}
             <Button
@@ -316,7 +319,7 @@ export function SequencePlayerOverlay({
                 setFrameIdx(0);
               }}
             >
-              雪碧图网格
+              {t("sequence.modeSheet")}
             </Button>
             <button
               type="button"
@@ -330,9 +333,9 @@ export function SequencePlayerOverlay({
 
         {mode === "sheet" && (
           <div className="px-4 py-2 border-b border-vx-line bg-vx-ground flex flex-wrap items-center gap-3">
-            <span className="text-[11px] text-vx-ink-muted">切分网格</span>
+            <span className="text-[11px] text-vx-ink-muted">{t("sequence.sliceGrid")}</span>
             <NumericField
-              prefix="列"
+              prefix={t("sequence.colsPrefix")}
               value={cols}
               min={1}
               max={32}
@@ -340,7 +343,7 @@ export function SequencePlayerOverlay({
               className="w-24"
             />
             <NumericField
-              prefix="行"
+              prefix={t("sequence.rowsPrefix")}
               value={rows}
               min={1}
               max={32}
@@ -348,7 +351,7 @@ export function SequencePlayerOverlay({
               className="w-24"
             />
             <NumericField
-              prefix="帧"
+              prefix={t("sequence.framesPrefix")}
               value={maxFrames}
               min={0}
               max={cols * rows}
@@ -357,8 +360,10 @@ export function SequencePlayerOverlay({
             />
             {loadedSheet && (
               <span className="ml-auto vx-mono text-[11px] text-vx-ink-muted">
-                单帧 {Math.floor(loadedSheet.naturalWidth / Math.max(1, cols))}×
-                {Math.floor(loadedSheet.naturalHeight / Math.max(1, rows))} px
+                {t("sequence.cellSize", {
+                  width: Math.floor(loadedSheet.naturalWidth / Math.max(1, cols)),
+                  height: Math.floor(loadedSheet.naturalHeight / Math.max(1, rows)),
+                })}
               </span>
             )}
           </div>
@@ -388,7 +393,10 @@ export function SequencePlayerOverlay({
 
           <div className="absolute bottom-2.5 left-3 px-2.5 py-1 rounded-[6px] bg-vx-hud border border-vx-line vx-mono text-[11px] text-vx-ink flex items-center gap-2">
             <span className="text-[#8fd3ff]">
-              帧 {Math.min(frameIdx + 1, totalFrames)} / {totalFrames}
+              {t("sequence.frameIndicator", {
+                current: Math.min(frameIdx + 1, totalFrames),
+                total: totalFrames,
+              })}
             </span>
             {mode === "frames" && siblingFrames[frameIdx] && (
               <span className="text-vx-ink-soft truncate max-w-[240px]">
@@ -427,7 +435,7 @@ export function SequencePlayerOverlay({
                 icon={playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                 onClick={() => setPlaying((p) => !p)}
               >
-                {playing ? "暂停" : "播放"}
+                {playing ? t("sequence.pause") : t("sequence.play")}
               </Button>
               <Button
                 size="sm"
@@ -459,7 +467,7 @@ export function SequencePlayerOverlay({
                 icon={<Repeat className="w-3 h-3" />}
                 onClick={() => setPingPong((v) => !v)}
               >
-                {pingPong ? "乒乓" : "循环"}
+                {pingPong ? t("sequence.pingPong") : t("sequence.loop")}
               </Button>
               <Button
                 size="sm"
@@ -467,7 +475,7 @@ export function SequencePlayerOverlay({
                 icon={<Layers className="w-3 h-3" />}
                 onClick={() => setOnionSkin((v) => !v)}
               >
-                洋葱皮
+                {t("sequence.onionSkin")}
               </Button>
               <Button
                 size="sm"
@@ -475,7 +483,7 @@ export function SequencePlayerOverlay({
                 icon={<Crosshair className="w-3 h-3" />}
                 onClick={() => setShowCrosshair((v) => !v)}
               >
-                准星
+                {t("sequence.crosshair")}
               </Button>
               <Select
                 size="sm"

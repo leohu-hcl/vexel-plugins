@@ -192,6 +192,90 @@ function collectMetaJsonFiles(dir, out = []) {
   return out;
 }
 
+function flattenLocaleObj(obj, prefix = "", out = {}) {
+  for (const [k, v] of Object.entries(obj)) {
+    const next = prefix ? `${prefix}.${k}` : k;
+    if (typeof v === "string") out[next] = v;
+    else if (v && typeof v === "object" && !Array.isArray(v)) flattenLocaleObj(v, next, out);
+  }
+  return out;
+}
+
+function extractPlaceholders(str) {
+  const found = new Set();
+  for (const m of String(str).matchAll(/\{([a-zA-Z0-9_.-]+)\}/g)) found.add(m[1]);
+  return [...found].sort();
+}
+
+const PLURAL_SUFFIX_RE = /_(zero|one|two|few|many|other)$/;
+
+function validateAndExtractPluginI18n(dirPath, manifest, dirName) {
+  if (!manifest.locales) return {};
+  const baseLocale = manifest.locales.default || "zh-CN";
+  const supported = Array.isArray(manifest.locales.supported)
+    ? manifest.locales.supported
+    : [baseLocale];
+  const locDir = path.join(dirPath, manifest.locales.dir || "locales");
+  const basePath = path.join(locDir, `${baseLocale}.json`);
+  if (!fs.existsSync(basePath)) {
+    throw new Error(`plugins/${dirName}: missing base locale file '${baseLocale}.json'`);
+  }
+  const baseRaw = JSON.parse(fs.readFileSync(basePath, "utf8"));
+  const baseFlat = flattenLocaleObj(baseRaw);
+
+  const i18n = {};
+  for (const loc of supported) {
+    const locPath = path.join(locDir, `${loc}.json`);
+    if (!fs.existsSync(locPath)) {
+      throw new Error(`plugins/${dirName}: declared locale '${loc}' missing file '${loc}.json'`);
+    }
+    const parsed = JSON.parse(fs.readFileSync(locPath, "utf8"));
+    const flat = flattenLocaleObj(parsed);
+
+    if (loc !== baseLocale) {
+      for (const [key, baseVal] of Object.entries(baseFlat)) {
+        if (!(key in flat)) {
+          throw new Error(`plugins/${dirName}/locales/${loc}.json: missing key '${key}'`);
+        }
+        const bp = extractPlaceholders(baseVal);
+        const lp = extractPlaceholders(flat[key]);
+        if (bp.join(",") !== lp.join(",")) {
+          throw new Error(
+            `plugins/${dirName}/locales/${loc}.json: key '${key}' placeholder mismatch ({${bp.join(", ")}} vs {${lp.join(", ")}})`,
+          );
+        }
+      }
+      for (const key of Object.keys(flat)) {
+        if (key in baseFlat) continue;
+        const stem = key.replace(PLURAL_SUFFIX_RE, "");
+        if (stem !== key && stem in baseFlat) {
+          const bp = extractPlaceholders(baseFlat[stem]);
+          const lp = extractPlaceholders(flat[key]);
+          if (bp.join(",") !== lp.join(",")) {
+            throw new Error(
+              `plugins/${dirName}/locales/${loc}.json: plural key '${key}' placeholder mismatch`,
+            );
+          }
+          continue;
+        }
+        throw new Error(
+          `plugins/${dirName}/locales/${loc}.json: stale/extra key '${key}' absent from ${baseLocale}.json`,
+        );
+      }
+    }
+
+    const m = parsed.$manifest;
+    if (m && typeof m === "object") {
+      const entry = {};
+      if (typeof m.name === "string" && m.name.trim()) entry.name = m.name;
+      if (typeof m.description === "string" && m.description.trim()) entry.description = m.description;
+      if (Array.isArray(m.tags) && m.tags.length > 0) entry.tags = m.tags.map(String);
+      if (Object.keys(entry).length > 0) i18n[loc] = entry;
+    }
+  }
+  return i18n;
+}
+
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -245,6 +329,8 @@ if (fs.existsSync(PLUGINS_DIR)) {
 
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     validateExternalManifest(manifest, `plugins/${dirName}/manifest.json`);
+    const marketplaceI18n = validateAndExtractPluginI18n(dirPath, manifest, dirName);
+    const i18nField = Object.keys(marketplaceI18n).length > 0 ? { i18n: marketplaceI18n } : {};
 
     if (isNativeBinaryManifest(manifest)) {
       const ciMetas = nativeMetaByPlugin.get(manifest.id);
@@ -267,13 +353,14 @@ if (fs.existsSync(PLUGINS_DIR)) {
           name: manifest.name,
           version: manifest.version,
           tier: manifest.tier,
-          author: manifest.author || "Vexel Official",
+          author: manifest.author || "Vexel",
           description: manifest.description || "",
           capabilities: manifest.capabilities || [],
           downloadUrl: primary.downloadUrl,
           sha256: primary.sha256,
           platformDownloads,
           tags: Array.isArray(manifest.tags) ? manifest.tags : ["Tier 2 Sidecar"],
+          ...i18nField,
         });
         console.log(
           `[indexed-native] ${manifest.id} v${manifest.version} (${Object.keys(platformDownloads).join(", ")})`,
@@ -312,7 +399,7 @@ if (fs.existsSync(PLUGINS_DIR)) {
           name: manifest.name,
           version: manifest.version,
           tier: manifest.tier,
-          author: manifest.author || "Vexel Official",
+          author: manifest.author || "Vexel",
           description: manifest.description || "",
           capabilities: manifest.capabilities || [],
           downloadUrl: `${baseUrl}/packages/${meta.fileName}`,
@@ -324,6 +411,7 @@ if (fs.existsSync(PLUGINS_DIR)) {
             },
           },
           tags: Array.isArray(manifest.tags) ? manifest.tags : ["Tier 2 Sidecar"],
+          ...i18nField,
         });
         continue;
       }
@@ -377,6 +465,7 @@ if (fs.existsSync(PLUGINS_DIR)) {
       tags: Array.isArray(manifest.tags)
         ? manifest.tags
         : [manifest.tier === "external_bridge" ? "Tier 2 Sidecar" : "Tier 1 ESM"],
+      ...i18nField,
     });
     console.log(`[packed] ${vpkgName} (${archiveBuf.length} bytes, sha256=${sha256.slice(0, 12)}…)`);
   }
@@ -409,6 +498,7 @@ if (fs.existsSync(extFile)) {
       downloadUrl: item.downloadUrl,
       sha256: item.sha256 || null,
       ...(item.platformDownloads ? { platformDownloads: item.platformDownloads } : {}),
+      ...(item.i18n ? { i18n: item.i18n } : {}),
       tags: Array.isArray(item.tags) ? item.tags : [],
     });
   }
@@ -438,8 +528,9 @@ const pluginCards =
                 .map(([plat, info]) => `<a href="${escapeHtml(info.downloadUrl)}">${escapeHtml(plat)}</a>`)
                 .join(" · ")
             : `<a href="${escapeHtml(p.downloadUrl)}">下载 .vpkg</a>`;
+          const langs = p.i18n ? Object.keys(p.i18n).join(" / ") : "zh-CN";
           return `<div class="card">
-  <div class="row"><strong>${escapeHtml(p.name)}</strong><span class="mono">v${escapeHtml(p.version)} · ${escapeHtml(p.id)}</span></div>
+  <div class="row"><strong>${escapeHtml(p.name)}</strong><span class="mono">v${escapeHtml(p.version)} · ${escapeHtml(p.id)} · ${escapeHtml(langs)}</span></div>
   <p>${escapeHtml(p.description)}</p>
   <div class="row meta"><span class="mono">${escapeHtml(p.tier)}</span><span class="mono">${platLinks}</span></div>
 </div>`;
@@ -492,7 +583,7 @@ const html = `<!doctype html>
     </div>
     <h2>可热安装插件（.vpkg · ${marketplacePlugins.length}）</h2>
     ${pluginCards}
-    ${sourceCards ? `<h2>官方/内置源码插件（非 .vpkg 热装）</h2>\n${sourceCards}` : ""}
+    ${sourceCards ? `<h2>内置源码插件（非 .vpkg 热装）</h2>\n${sourceCards}` : ""}
     <footer>Updated at <span class="mono">${escapeHtml(updatedAt)}</span> · <a href="./marketplace-index.json">marketplace-index.json</a></footer>
   </main>
 </body>

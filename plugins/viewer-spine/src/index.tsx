@@ -1,3 +1,5 @@
+import { bindPluginText } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import { SpineViewer, type SpineIcons } from "./SpineViewer";
 
 declare global {
@@ -22,7 +24,7 @@ const viewerSpinePlugin = {
 
     ctx.registerViewer({
       id: "spine-webgl",
-      title: "Spine WebGL",
+      title: bindPluginText(ctx, "viewer.title", zhFallback),
       extensions: ["skel", "atlas", "skel.bytes", "atlas.txt"],
       priority: 100,
       Component: BoundSpineViewer,
@@ -30,7 +32,7 @@ const viewerSpinePlugin = {
 
     ctx.registerViewer({
       id: "spine-webgl-json",
-      title: "Spine WebGL",
+      title: bindPluginText(ctx, "viewer.title", zhFallback),
       extensions: ["json"],
       priority: 70,
       Component: BoundSpineViewer,

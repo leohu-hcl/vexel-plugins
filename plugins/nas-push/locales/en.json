@@ -1,0 +1,276 @@
+{
+  "$manifest": {
+    "name": "Local Asset Push to NAS",
+    "description": "Multi-rule master-detail workbench + standalone JSON-RPC 2.0 sidecar: supports multiple Local → NAS/SMB push rules (including 1 local folder to multiple targets/subpaths), writability probing, 3-way baseline conflict & remote-ahead detection, 4-mode visual Diff, pre-overwrite local backups, and atomic writes.",
+    "tags": ["Tier 2 Sidecar", "NAS Sync"],
+    "contributes": {
+      "activityRail": {
+        "nas-push": {
+          "title": "NAS Push",
+          "shortLabel": "Push"
+        }
+      },
+      "assetActions": {
+        "nas-push.push-single": {
+          "title": "Push File to NAS"
+        }
+      },
+      "commands": {
+        "nasPush.open": {
+          "title": "NAS Push: Open Local Push Workbench"
+        },
+        "nasPush.previewCurrent": {
+          "title": "NAS Push: Preview Current Local Workspace Changes"
+        }
+      }
+    }
+  },
+  "view": {
+    "title": "NAS Push",
+    "shortLabel": "Push"
+  },
+  "toolbar": {
+    "pushToNas": "Push to NAS"
+  },
+  "assetAction": {
+    "pushSingle": "Push File to NAS"
+  },
+  "command": {
+    "open": "NAS Push: Open Multi-Rule Push Workbench",
+    "previewCurrent": "NAS Push: Preview Current Local Workspace Changes",
+    "category": "NAS Push"
+  },
+  "common": {
+    "choose": "Browse",
+    "cancel": "Cancel",
+    "refresh": "Refresh",
+    "gotIt": "Got it",
+    "close": "Close"
+  },
+  "planStatus": {
+    "added": "Added",
+    "modified": "Safe Update",
+    "identical": "Identical",
+    "remote_ahead": "Remote Ahead",
+    "conflict": "Conflict",
+    "conflict_untracked": "Name Conflict",
+    "remote_deleted_conflict": "Remote Deleted",
+    "remote_only": "NAS Only"
+  },
+  "runStatus": {
+    "running": "Running",
+    "completed": "Completed",
+    "partial_failed": "Partial Failure",
+    "cancelled": "Cancelled",
+    "interrupted": "Interrupted"
+  },
+  "header": {
+    "title": "NAS Push",
+    "versionBadge": "Multi-Rule v2.2",
+    "tabPush": "Preview & Push",
+    "tabHistory": "History & Backups"
+  },
+  "editor": {
+    "errLocalRequired": "Please select or enter a local source folder first",
+    "errTargetRequired": "Please select or enter a target NAS share folder first",
+    "updatedToast": "Rule \"{name}\" updated",
+    "createdToast": "Created push rule \"{name}\"",
+    "titleEdit": "Edit NAS Push Rule",
+    "titleCreate": "New NAS Push Rule",
+    "directionBadge": "Local (L) → NAS (N)",
+    "nameLabel": "Rule Name",
+    "resetAutoName": "Reset to \"{name}\"",
+    "namePlaceholder": "Leave blank to auto-name as Local → NAS",
+    "localSectionTitle": "Local Source Folder (L)",
+    "customLocalOption": "Custom local folder (any directory)",
+    "workspaceOption": "Workspace: {name}",
+    "localPathPlaceholder": "e.g. D:\\ArtWork\\UI_Assets",
+    "pickLocalTitle": "Select Local Source Folder",
+    "localLinkedHint": "Linked to local workspace: Gallery \"Push to NAS\" and single-file context actions automatically match this rule.",
+    "localCustomHint": "Pick any local disk folder; one local folder can have multiple rules targeting different NAS paths.",
+    "targetSectionTitle": "Target NAS / SMB Share (N)",
+    "pickTargetTitle": "Select Target NAS Folder",
+    "probingBtn": "Probing…",
+    "probeBtn": "Probe Write",
+    "probeWritable": "Writable · {ms}ms",
+    "probeAncestorWritable": "Parent writable (creates dir on first push) · {ms}ms",
+    "probeNotWritable": "Not Writable",
+    "subpathLabel": "Subpath Filter (Optional)",
+    "subpathPlaceholder": "Blank = entire folder, e.g. gacha",
+    "backupLabel": "Back up existing remote files locally before overwrite",
+    "hideAdvanced": "Hide advanced options (backup dir & ignore globs)",
+    "showAdvanced": "Show advanced options (custom backup dir & ignore globs)",
+    "customBackupLabel": "Custom local backup folder (blank = default: {dir})",
+    "defaultBackupFallback": "plugin .data/backups",
+    "customBackupPlaceholder": "Local absolute disk path only",
+    "pickBackupTitle": "Select Custom Local Backup Folder",
+    "ignoreGlobsLabel": "Custom ignore globs (one per line; blank uses default ignore list)",
+    "savingBtn": "Saving…",
+    "saveEditBtn": "Save Changes",
+    "createRuleBtn": "Create Rule"
+  },
+  "picker": {
+    "title": "Select Target Push Rule",
+    "descForFile": "Multiple rules match this local folder. Choose which rule to push {path} to:",
+    "descForWorkspace": "Multiple NAS push rules match this local workspace. Choose a target rule to preview:",
+    "createNewBtn": "+ New Push Rule"
+  },
+  "sidebar": {
+    "heading": "Push Rules",
+    "probeAllTitle": "Check NAS writability for all rules",
+    "probingShort": "Probing",
+    "probeShort": "Probe",
+    "newBtn": "New",
+    "filterPlaceholder": "Filter rule name or path…",
+    "emptyTitle": "No push rules yet",
+    "emptyDesc": "Configure multiple Local → NAS rules, or push one folder to multiple targets",
+    "createFirstBtn": "+ Create First Rule",
+    "noMatches": "No matching rules",
+    "dotProbing": "Probing…",
+    "dotWritable": "Writable ({ms}ms)",
+    "dotNotWritable": "Not writable: {error}",
+    "dotConnectFailed": "Connection failed",
+    "dotUnprobed": "Not probed yet",
+    "noLocalBase": "No local dir",
+    "editRuleTitle": "Edit rule",
+    "editShort": "Edit",
+    "deleteRuleTitle": "Delete rule",
+    "deleteShort": "Del",
+    "unsetPath": "(Not set)",
+    "needLocalDir": "Set local source folder",
+    "lastRunSummary": "{time} · +{added} ~{updated}",
+    "lastRunSummaryFailed": "{time} · +{added} ~{updated} !{failed}",
+    "neverPushed": "Never pushed",
+    "noBackupBadge": "No backup",
+    "galleryLinkedBadge": "Gallery linked"
+  },
+  "plan": {
+    "filterAll": "All",
+    "filterAdded": "Added",
+    "filterModified": "Updated",
+    "filterAttention": "Attention",
+    "filterRemoteOnly": "NAS Only",
+    "filterIdentical": "Identical",
+    "selectSafeBtn": "Select Safe",
+    "clearSelectionBtn": "Clear",
+    "searchPlaceholder": "Filter relative path…",
+    "scanModeLabel": "Scan mode:",
+    "scanModeStrict": "Strict full SHA-256",
+    "scanModeFast": "Fast metadata candidates",
+    "scanModeFastHint": " (remote SHA-256 is still verified before overwrite; click \"Strict Hash\" for byte-level preview)",
+    "skippedSymlinks_one": "Skipped {count} symlink/junction",
+    "skippedSymlinks_other": "Skipped {count} symlinks/junctions",
+    "skippedSymlinks": "Skipped {count} symlinks/junctions",
+    "recoveredJournals_one": "Recovered {count} leftover commit journal",
+    "recoveredJournals_other": "Recovered {count} leftover commit journals",
+    "recoveredJournals": "Recovered {count} leftover commit journals",
+    "noMatchingFiles": "No files match the current filter",
+    "dirCaseBlocked": "Blocked by directory case mismatch or local collision: {path}",
+    "fileCaseWarning": "Filename case differs: remote is {path} (2-step rename on force push)",
+    "remoteAheadWarning": "Unchanged locally, but updated on NAS by a teammate; force pushing will revert their changes",
+    "remoteOnlyGuard": "Safety guard: NAS-only files are kept and never auto-deleted",
+    "newTarget": "New",
+    "preparingCompare": "Preparing…",
+    "visualDiffBtn": "Visual Diff",
+    "metaDiffBtn": "Metadata"
+  },
+  "history": {
+    "loadFailed": "Failed to load push history: {error}",
+    "loadItemsFailed": "Failed to load run details: {error}",
+    "cleanDoneToast": "Cleanup complete: removed {runs} run(s) ({size})",
+    "cleanFailed": "Failed to clean backups: {error}",
+    "scopeCurrent": "Current Rule",
+    "scopeAll": "All Rules",
+    "defaultBackupLabel": "Default local backups:",
+    "defaultBackupStats": "{size} ({runs} runs / {files} files)",
+    "customBackupLabel": "Custom backups:",
+    "customBackupStats": "{size} ({runs} runs)",
+    "cleanOld30Btn": "Clean >30d",
+    "clearDefaultBtn": "Clear Default",
+    "empty": "No push history yet",
+    "runStats": "+{added} ~{updated} blk {blocked} fail {failed} · {size}",
+    "openBackupFailed": "Failed to open backup folder: {error}",
+    "openBackupBtn": "Open Backup",
+    "backupScopeCustom": "Custom external",
+    "backupScopeDefault": "Managed default",
+    "backupDirLine": "Backup batch ({scope}): {dir}",
+    "itemBackedUp": "Backed up",
+    "confirmClean30Title": "Clean Default Backups Older Than 30 Days",
+    "confirmCleanAllTitle": "Clear All Default Backups",
+    "confirmCleanDesc": "Only managed batches under the default backup directory will be removed. Active runs are skipped and custom external directories are untouched.",
+    "confirmCleanBtn": "Confirm Cleanup"
+  },
+  "workbench": {
+    "loadRulesFailed": "Failed to load push rules: {error}",
+    "missingLocalRootToast": "This rule has no local source folder set. Click \"Edit Rule\" to add one first.",
+    "previewFailed": "Preview failed: {error}",
+    "setupRuleForWsToast": "Please configure a target NAS push rule for \"{name}\" first",
+    "setupRuleToast": "Please create a NAS push rule first",
+    "probeWritableToast": "\"{name}\" is writable ({ms}ms)",
+    "probeAncestorToast": "Parent directory for \"{name}\" is writable ({ms}ms)",
+    "probeNotWritableFallback": "Target is not writable",
+    "probeFailedToast": "Probe failed: {error}",
+    "probeAllDoneToast": "Probe complete: {ok} / {total} rules writable",
+    "initRunProgress": "Initializing push run…",
+    "pushDoneToast": "Push finished: {added} added · {updated} updated · {blocked} blocked · {failed} failed",
+    "pushFailedToast": "Push execution failed: {error}",
+    "compareLeftLabel": "Current NAS Version",
+    "compareRightLabel": "Local Pending Version",
+    "compareFailedToast": "Failed to prepare comparison: {error}",
+    "deletedRuleToast": "Deleted rule \"{name}\"",
+    "deleteRuleFailedToast": "Failed to delete rule: {error}",
+    "cannotSwitchWhilePushing": "A push is currently running. Wait for it to finish or cancel before switching rules.",
+    "emptyNoRuleTitle": "No NAS Push Rules Configured",
+    "emptyNoRuleDesc": "Create multiple Local → NAS share push rules independent of the top active workspace; a single local folder can push to multiple NAS targets or subpaths.",
+    "newRuleBtn": "New Push Rule",
+    "subpathPill": "Subpath /{path}",
+    "backupCustomPill": "Pre-overwrite backup · Custom dir",
+    "backupAutoPill": "Auto-backup before overwrite",
+    "backupDisabledPill": "Pre-overwrite backup off",
+    "probeWritablePill": "Writable {ms}ms",
+    "probeAncestorPill": "Parent writable {ms}ms",
+    "localUnset": "(Local folder not set)",
+    "editRuleBtn": "Edit Rule",
+    "previewingBtn": "Scanning…",
+    "previewBtn": "Preview",
+    "strictVerifyBtn": "Strict Hash",
+    "executePushBtn": "Push ({count})",
+    "missingLocalBanner": "The local workspace linked to this rule was removed. Click \"Edit Rule\" to set the local source folder.",
+    "fixLocalBtn": "Set Folder",
+    "probeFailedBanner": "Probe failed: {error}",
+    "lastExecSummary": "Last push ({status}): {added} added · {updated} updated · {blocked} blocked · {failed} failed · {size} ({ms}ms)",
+    "commitGuarantee": "Commit guarantee: {level}",
+    "readyPreviewTitle": "Ready to Preview \"{name}\"",
+    "readyPreviewDesc": "Click \"Preview\" above to check 3-way baseline diffs, remote-ahead files, and conflicts before pushing safely.",
+    "previewNowBtn": "Preview Changes Now",
+    "cancellingProgress": "Cancelling (will stop after current file)…",
+    "cancellingBtn": "Cancelling…",
+    "footerSafetyHint": "Never deletes NAS files · Atomic temp-file swap · Mandatory remote SHA-256 verification before overwrite",
+    "selectedFooter": "{count} selected · {size}"
+  },
+  "deleteModal": {
+    "title": "Delete Push Rule \"{name}\"",
+    "deletingBtn": "Deleting…",
+    "confirmBtn": "Delete Rule",
+    "desc": "Only removes this push rule configuration. Local source files, NAS files, and existing local backups will not be deleted.",
+    "clearBaseline": "Also clear 3-way sync baseline records for this rule"
+  },
+  "confirmPush": {
+    "title": "Confirm Force Overwrite of Flagged Files",
+    "confirmBtn": "Confirm & Push",
+    "riskyCount_one": "Selection includes {count} conflict / remote-ahead / case-mismatch file",
+    "riskyCount_other": "Selection includes {count} conflict / remote-ahead / case-mismatch files",
+    "riskyCount": "Selection includes {count} conflict / remote-ahead / case-mismatch files",
+    "remoteAheadWarn_one": "Includes {count} remote-ahead file; force pushing will revert a teammate's newer version to your older copy.",
+    "remoteAheadWarn_other": "Includes {count} remote-ahead files; force pushing will revert teammates' newer versions to your older copy.",
+    "remoteAheadWarn": "Includes {count} remote-ahead files; force pushing will revert teammates' newer versions to your older copy.",
+    "backupOnInfo": "Pre-overwrite local backup is enabled (root: {dir})",
+    "backupOffWarn": "Warning: Local backup is disabled — overwritten remote files cannot be recovered!",
+    "smbRaceNote": "Plain SMB shares have no server-side atomic lock; a narrow race window exists if someone writes during the final rename. Keeping local backups enabled is recommended."
+  },
+  "metaCompare": {
+    "title": "Non-Visual Metadata Diff · {path}",
+    "localLine": "Local: {size} · {time} · {hash}",
+    "remoteLine": "Remote: {size} · {time} · {hash}"
+  }
+}

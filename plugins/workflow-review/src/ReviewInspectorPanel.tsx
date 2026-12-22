@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, CheckCheck, ClipboardCheck, X } from "lucide-react";
 import { Button, InspectorSection, StatusPill, Textarea } from "@vexel/ui-kit";
+import { pluginT, usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type {
   InspectorPanelProps,
   PluginContext,
@@ -11,16 +13,17 @@ import type {
 import { callReviewRpc } from "./reviewClient";
 import { emitReviewLocalUpdates, onReviewLocalUpdates } from "./reviewEvents";
 
-const STATUS_META: Record<ReviewStatus, { label: string; tone: StatusTone }> = {
-  pending: { label: "待审核", tone: "pending" },
-  approved: { label: "已放行", tone: "approved" },
-  rejected: { label: "需返修", tone: "rejected" },
-  synced: { label: "已同步", tone: "synced" },
-  ignored: { label: "已忽略", tone: "neutral" },
+const STATUS_TONE: Record<ReviewStatus, StatusTone> = {
+  pending: "pending",
+  approved: "approved",
+  rejected: "rejected",
+  synced: "synced",
+  ignored: "neutral",
 };
 
 export function makeReviewInspectorPanel(ctx: PluginContext) {
   return function ReviewInspectorPanel({ workspace, asset }: InspectorPanelProps) {
+    const { t } = usePluginI18n(ctx, zhFallback);
     const [record, setRecord] = useState<ReviewRecordView | null>(null);
     const [note, setNote] = useState("");
     const [saving, setSaving] = useState(false);
@@ -97,7 +100,7 @@ export function makeReviewInspectorPanel(ctx: PluginContext) {
     if (!workspace || !asset) return null;
 
     const status: ReviewStatus = record?.status ?? "pending";
-    const meta = STATUS_META[status];
+    const tone = STATUS_TONE[status];
 
     const setStatus = async (next: ReviewStatus) => {
       setSaving(true);
@@ -113,9 +116,13 @@ export function makeReviewInspectorPanel(ctx: PluginContext) {
         setRecord(saved);
         setNote(saved.humanNote ?? note);
         emitReviewLocalUpdates(ctx, workspace.id, [saved]);
-        ctx.host.toast("success", `${relPath} → ${STATUS_META[next].label}`);
+        const statusLabel = pluginT(ctx, `status.${next}`, undefined, zhFallback);
+        ctx.host.toast("success", `${relPath} → ${statusLabel}`);
       } catch (err) {
-        ctx.host.toast("error", `审核状态保存失败: ${String(err)}`);
+        ctx.host.toast(
+          "error",
+          pluginT(ctx, "inspector.saveFailed", { error: String(err) }, zhFallback),
+        );
       } finally {
         setSaving(false);
       }
@@ -123,15 +130,15 @@ export function makeReviewInspectorPanel(ctx: PluginContext) {
 
     return (
       <InspectorSection
-        title="审核门禁"
-        right={<StatusPill tone={meta.tone}>{meta.label}</StatusPill>}
+        title={t("inspector.title")}
+        right={<StatusPill tone={tone}>{t(`status.${status}`)}</StatusPill>}
       >
         <div className="flex flex-col gap-2">
           <Textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
             rows={2}
-            placeholder="审核/返修备注或九宫格参数…"
+            placeholder={t("inspector.notePlaceholder")}
             className="text-[11.5px]"
           />
           <div className="grid grid-cols-3 gap-1.5">
@@ -142,7 +149,7 @@ export function makeReviewInspectorPanel(ctx: PluginContext) {
               icon={<Check className="w-3 h-3" />}
               onClick={() => void setStatus("approved")}
             >
-              放行
+              {t("inspector.approveBtn")}
             </Button>
             <Button
               size="sm"
@@ -151,7 +158,7 @@ export function makeReviewInspectorPanel(ctx: PluginContext) {
               icon={<X className="w-3 h-3" />}
               onClick={() => void setStatus("rejected")}
             >
-              返修
+              {t("inspector.rejectBtn")}
             </Button>
             <Button
               size="sm"
@@ -160,7 +167,7 @@ export function makeReviewInspectorPanel(ctx: PluginContext) {
               icon={<CheckCheck className="w-3 h-3" />}
               onClick={() => void setStatus("synced")}
             >
-              同步
+              {t("inspector.syncBtn")}
             </Button>
           </div>
           <Button
@@ -169,7 +176,7 @@ export function makeReviewInspectorPanel(ctx: PluginContext) {
             icon={<ClipboardCheck className="w-3 h-3" />}
             onClick={() => ctx.host.focusView("workflow-review")}
           >
-            打开完整审核与同步台
+            {t("inspector.openWorkbenchBtn")}
           </Button>
         </div>
       </InspectorSection>

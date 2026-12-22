@@ -1,14 +1,19 @@
 {
   "id": "vexel.tools.ocr",
   "name": "本地离线 OCR 识字（PP-OCRv5 ONNX）",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "apiVersion": "1.0",
   "tier": "external_bridge",
-  "author": "Vexel Official",
+  "author": "Vexel",
   "description": "独立 Rust ONNX Sidecar：离线运行 PP-OCRv5（Mobile / Server），支持透明图自适应垫底、大图滑窗切片与 NMS 去重、画布文字框叠层一键复制。",
   "frontend": {
     "entry": "frontend/index.mjs",
     "style": "frontend/style.css"
+  },
+  "locales": {
+    "default": "zh-CN",
+    "supported": ["zh-CN", "en"],
+    "dir": "locales"
   },
   "backend": {
     "protocol": "jsonrpc-stdio",
@@ -30,7 +35,7 @@
     "process:sidecar",
     "ui:toast"
   ],
-  "tags": ["Tier 2 Sidecar", "Official", "Rust ONNX", "PP-OCRv5"],
+  "tags": ["Tier 2 Sidecar", "Rust ONNX", "PP-OCRv5"],
   "contributes": {
     "canvasTools": [
       { "id": "ocr", "title": "OCR识字", "shortcut": "o" }

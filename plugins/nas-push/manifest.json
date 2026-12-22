@@ -1,7 +1,7 @@
 {
   "id": "com.leohu.nas-push",
   "name": "本地资产推送到 NAS",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "apiVersion": "1.0",
   "tier": "external_bridge",
   "author": "leohu-hcl",
@@ -20,6 +20,11 @@
     "idleTimeoutSec": 180,
     "provides": ["nasPush"]
   },
+  "locales": {
+    "default": "zh-CN",
+    "supported": ["zh-CN", "en"],
+    "dir": "locales"
+  },
   "activationEvents": ["onStartup"],
   "capabilities": [
     "assets:read",
@@ -29,7 +34,7 @@
     "process:sidecar",
     "ui:toast"
   ],
-  "tags": ["Tier 2 Sidecar", "NAS Sync", "Official"],
+  "tags": ["Tier 2 Sidecar", "NAS Sync"],
   "contributes": {
     "activityRail": [
       { "id": "nas-push", "title": "NAS 推送", "shortLabel": "推送", "order": 40 }

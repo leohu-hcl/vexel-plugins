@@ -1,0 +1,146 @@
+{
+  "$manifest": {
+    "name": "AI Agent Multi-CLI Art Review",
+    "description": "Standalone Tier 2 Sidecar plugin: auto-detects and runs agy / Codex / Claude Code / OMP / Pi CLIs headlessly for single-asset and batch directory reviews, with live streaming console, instant cancel, and review-gate writeback.",
+    "tags": ["Tier 2 Sidecar", "AI Agent"],
+    "contributes": {
+      "activityRail": {
+        "workflow-agent": { "title": "AI Review" }
+      },
+      "commands": {
+        "workflow-agent.open": { "title": "Open AI Agent Multi-CLI Review & Live Stream Console" }
+      }
+    }
+  },
+  "common": {
+    "unknownError": "Unknown error"
+  },
+  "view": {
+    "title": "AI Review",
+    "shortLabel": "AI"
+  },
+  "command": {
+    "open": "Open AI Agent Multi-CLI Review & Live Stream Console",
+    "category": "AI Agent"
+  },
+  "errors": {
+    "runFailed": "AI review execution failed"
+  },
+  "verdict": {
+    "approve": "Approve",
+    "needs_review": "Needs Review",
+    "reject": "Reject"
+  },
+  "workflow": {
+    "headerTitle": "AI Multi-CLI Review",
+    "modeSingle": "Single Asset",
+    "modeDirectory": "Directory Batch",
+    "noWorkspace": "Open any local or NAS workspace to start AI review on a single asset or an entire subfolder.",
+    "searchPlaceholder": "Filter by filename…",
+    "emptyWorkspaceAssets": "No assets in this workspace",
+    "noMatchingAssets": "No matching assets",
+    "followSelectionTitle": "Sync with the asset currently selected in Gallery or Review",
+    "followSelectionBtn": "Use Selected",
+    "startSingleBtn": "Run Single Review",
+    "dropdownCappedHint": "Matched {total} items (showing first {limit} in dropdown; filter on the left or click \"Use Selected\")",
+    "dirPrefixPlaceholder": "Directory prefix (empty = workspace root)",
+    "rootDirOption": "(Root)",
+    "maxImagesPrefix": "Max",
+    "startDirectoryBtn": "Run Directory Review",
+    "singleHistoryTitle": "Single-Asset Reviews ({count})",
+    "clearHistoryBtn": "Clear History",
+    "emptyHistory": "No records yet",
+    "applyToReviewGateBtn": "Apply to Review Gate",
+    "dirHistoryTitle": "Directory Batch Reviews ({count})",
+    "workspaceRootLabel": "(Workspace Root)",
+    "assetCount_one": "{count} item",
+    "assetCount_other": "{count} items",
+    "assetCount": "{count} items",
+    "errors": {
+      "noMatchedDirAssets": "No matching assets under the selected directory prefix"
+    },
+    "toast": {
+      "initFailed": "Failed to initialize AI Agent Sidecar: {error}",
+      "noSelectionWithReview": "No asset selected. Click a target image in Gallery or Review Gate first.",
+      "noSelection": "No asset selected. Click a target image in Gallery first.",
+      "wrongWorkspace": "Selected asset belongs to another workspace. Switch workspaces first.",
+      "assetLocked": "Target asset locked: {relPath}",
+      "configSaved": "AI Agent CLI configuration saved",
+      "selectAssetFirst": "Please select a target asset to review first",
+      "singleDone": "AI review complete: {verdict} ({durationMs}ms)",
+      "singleDoneWriteback": "AI review complete: {verdict} ({durationMs}ms) · Auto-written to Review Gate",
+      "singleFailed": "Single-asset AI review failed: {error}",
+      "dirDone": "Directory batch review complete: {verdict}",
+      "dirFailed": "Directory batch review failed: {error}",
+      "cancelSent": "Abort signal sent to Agent CLI",
+      "cancelFailed": "Failed to abort: {error}",
+      "historyCleared": "Cleared AI review history for this workspace",
+      "clearHistoryFailed": "Failed to clear history: {error}",
+      "writebackSuccess": "Applied AI verdict to Review Gate: {relPath}",
+      "writebackUnavailable": "Review Gate plugin is not enabled; cannot write back",
+      "writebackFailed": "Writeback failed: {error}"
+    }
+  },
+  "settings": {
+    "title": "Local AI Agent CLI Auto-Detection & Config (5 Engines)",
+    "redetectBtn": "Redetect",
+    "testingBtn": "Testing…",
+    "testBtn": "Test",
+    "saveBtn": "Save Config",
+    "notFoundInPath": "Executable not found in PATH",
+    "notDetected": "Not detected",
+    "modelLabel": "Model (empty = CLI default)",
+    "loadingModels": "Loading…",
+    "fetchModels": "Load Local Models",
+    "modelPlaceholder": "e.g. gpt-5 / claude-sonnet-4",
+    "reasoningEffortLabel": "Reasoning Effort",
+    "reasoningDefault": "Default (auto)",
+    "writebackLabel": "Auto Writeback Policy",
+    "writebackRequiresReview": " (requires Review Gate)",
+    "writeback": {
+      "advisory": "Advisory only (manual apply)",
+      "markRejected": "Auto-mark Reject for rework",
+      "autoApproveLowRisk": "Auto-approve low-risk + mark Reject"
+    },
+    "timeoutLabel": "Timeout (seconds)",
+    "execPathLabel": "Custom Executable Path (overrides PATH)",
+    "execPathPlaceholder": "Leave empty to auto-detect from PATH / npm",
+    "customPromptLabel": "Project Review Guidelines Prompt (optional)",
+    "customPromptPlaceholder": "e.g., Main UI buttons must have a 2px warm gold border with no white fringe…",
+    "testPass": "PASS",
+    "testFail": "FAIL",
+    "toast": {
+      "modelsLoaded_one": "Loaded {count} model from local {tool} config",
+      "modelsLoaded_other": "Loaded {count} models from local {tool} config",
+      "modelsLoaded": "Loaded {count} models from local {tool} config",
+      "modelsLoadFailed": "Failed to load model list: {error}",
+      "testSuccess": "{tool} connectivity test passed ({durationMs}ms)",
+      "testFailed": "{tool} test failed: {error}",
+      "testException": "Connectivity test error: {error}"
+    }
+  },
+  "console": {
+    "title": "AI Agent Live Stream Console",
+    "statusRunning": "Running…",
+    "statusIdle": "Idle",
+    "cancelBtn": "Abort",
+    "clearBtn": "Clear",
+    "emptyHint": "Waiting for a review task. Captures live tool calls, streamed output, and token usage from agy / Claude Code / Codex."
+  },
+  "inspector": {
+    "title": "AI Review",
+    "verdict": {
+      "approve": "AI: Approve",
+      "needs_review": "AI: Review",
+      "reject": "AI: Reject"
+    },
+    "empty": "No AI review records for this asset yet.",
+    "reviewingBtn": "Reviewing…",
+    "reviewNowBtn": "Run AI Review",
+    "consoleBtn": "Console",
+    "toast": {
+      "reviewDone": "AI review complete: {verdict}",
+      "reviewFailed": "AI review failed: {error}"
+    }
+  }
+}

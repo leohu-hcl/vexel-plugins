@@ -1,0 +1,87 @@
+{
+  "$manifest": {
+    "name": "画布专业工具套件（九宫格 / 返修标注）",
+    "description": "可插拔悬浮 HUD 画布工具：交互式洋红九宫格切线（支持对称/智能识别/实时拉伸/Unity 参数复制）与红框图钉/箭头返修标注合成导出。",
+    "tags": ["Tier 1 ESM", "九宫格 / 标注"],
+    "contributes": {
+      "canvasTools": {
+        "nine-slice": { "title": "九宫格" },
+        "annotation": { "title": "标注" }
+      },
+      "inspectorPanels": {
+        "nine-slice-panel": { "title": "九宫格切线" },
+        "annotation-panel": { "title": "返修标注" }
+      }
+    }
+  },
+  "tools": {
+    "nineSlice": "九宫格",
+    "annotation": "标注"
+  },
+  "panels": {
+    "nineSlice": "九宫格切线",
+    "annotation": "返修标注"
+  },
+  "nineSlice": {
+    "sectionTitle": "九宫格 (9)",
+    "centerSize": "中区 {width}×{height}",
+    "edgeLeftTitle": "左边距 Left (px) — 拖动 L 标签可平滑调节",
+    "edgeBottomTitle": "下边距 Bottom (px) — 拖动 B 标签可平滑调节",
+    "edgeRightTitle": "右边距 Right (px) — 拖动 R 标签可平滑调节",
+    "edgeTopTitle": "上边距 Top (px) — 拖动 T 标签可平滑调节",
+    "symmetry": {
+      "hv": "对称",
+      "all": "四边等距",
+      "free": "独立"
+    },
+    "autoDetect": "智能识别",
+    "stretchPreview": "拉伸预览",
+    "copyUnity": "Unity",
+    "stretchPreviewTitle": "9-Patch 实时拉伸",
+    "stretchWidthTitle": "目标拉伸宽度 (px) — 拖动 W 可平滑调节",
+    "stretchHeightTitle": "目标拉伸高度 (px) — 拖动 H 可平滑调节",
+    "toast": {
+      "openInStageFirst": "请先在舞台中打开该图片再执行智能识别",
+      "readPixelsFailed": "无法读取图片像素进行自动九宫格分析",
+      "autoDetectConfident": "已智能避开圆角并定位最优九宫格切线",
+      "autoDetectFallback": "已按默认比例初始化九宫格切线",
+      "copiedUnity": "已复制 Unity 边框参数：{value}",
+      "copyFailed": "复制失败: {error}"
+    }
+  },
+  "annotation": {
+    "sectionTitle": "返修标注 (A)",
+    "count": "{count} 条",
+    "pinTitle": "标注 #{seq}",
+    "reopen": "重开",
+    "markResolved": "标记已修",
+    "delete": "删除",
+    "newRect": "新建红框标注",
+    "newArrow": "新建箭头标注",
+    "newPin": "新建图钉标注",
+    "draftPlaceholder": "输入返修说明（Enter 确认）...",
+    "cancel": "取消",
+    "add": "添加",
+    "modePinRect": "图钉 / 红框",
+    "modeArrow": "箭头",
+    "hintArrow": "在图片上拖拽绘制红色指示箭头",
+    "hintPinRect": "单击打编号图钉，拖拽画区域红框",
+    "copyImage": "复制返修图",
+    "downloadImageTitle": "导出合成返修标注 PNG",
+    "toast": {
+      "openInStageFirst": "请先在舞台中打开该图片再合成导出",
+      "copiedPng": "已将合成返修标注图复制到剪贴板，可直接 Ctrl+V 发群",
+      "copyPngFailed": "复制返修图失败: {error}",
+      "exportedPng": "已导出合成返修标注 PNG",
+      "exportPngFailed": "导出 PNG 失败: {error}"
+    },
+    "export": {
+      "imageNotLoaded": "图片尚未加载完成",
+      "resolvedTag": "[已修]",
+      "emptyComment": "(未填说明)",
+      "canvasInitFailed": "Canvas 初始化失败",
+      "header": "Vexel 返修标注 · {relPath}  ({width}×{height})",
+      "pngFailed": "生成标注图 PNG 失败"
+    }
+  }
+}

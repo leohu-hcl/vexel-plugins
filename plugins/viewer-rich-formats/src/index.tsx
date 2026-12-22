@@ -1,4 +1,6 @@
 import { Film } from "lucide-react";
+import { bindPluginText } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type { CanvasToolOverlayProps, InspectorPanelProps, PluginContext, ViewerProps } from "./types";
 import { FontViewer } from "./FontViewer";
 import { AudioViewer, TextCodeViewer, VideoViewer } from "./MediaAndTextViewers";
@@ -22,31 +24,31 @@ const viewerRichFormatsPlugin = {
 
     ctx.registerViewer({
       id: "rich-font",
-      title: "字体试排",
+      title: bindPluginText(ctx, "viewers.font", zhFallback),
       extensions: ["ttf", "otf", "woff", "woff2"],
       priority: 90,
-      Component: FontViewer,
+      Component: (props: ViewerProps) => <FontViewer {...props} ctx={ctx} />,
     });
 
     ctx.registerViewer({
       id: "rich-audio",
-      title: "音频预览",
+      title: bindPluginText(ctx, "viewers.audio", zhFallback),
       extensions: ["mp3", "wav", "ogg"],
       priority: 90,
-      Component: AudioViewer,
+      Component: (props: ViewerProps) => <AudioViewer {...props} ctx={ctx} />,
     });
 
     ctx.registerViewer({
       id: "rich-video",
-      title: "视频预览",
+      title: bindPluginText(ctx, "viewers.video", zhFallback),
       extensions: ["mp4", "webm", "mov"],
       priority: 90,
-      Component: VideoViewer,
+      Component: (props: ViewerProps) => <VideoViewer {...props} ctx={ctx} />,
     });
 
     ctx.registerViewer({
       id: "rich-text",
-      title: "文本源码",
+      title: bindPluginText(ctx, "viewers.text", zhFallback),
       extensions: ["json", "txt", "md", "meta", "yaml", "yml", "xml", "mat", "asset"],
       priority: 60,
       Component: (props: ViewerProps) => <TextCodeViewer {...props} ctx={ctx} />,
@@ -54,7 +56,7 @@ const viewerRichFormatsPlugin = {
 
     ctx.registerInspectorPanel({
       id: "psd-layers",
-      title: "PSD / PSB 图层",
+      title: bindPluginText(ctx, "inspector.psdLayers", zhFallback),
       order: 20,
       when: (asset: any) => asset?.kind === "psd",
       Component: (props: InspectorPanelProps) => <PsdInspectorPanel {...props} ctx={ctx} />,
@@ -62,7 +64,7 @@ const viewerRichFormatsPlugin = {
 
     ctx.registerCanvasTool({
       id: "sequence-player",
-      title: "序列帧",
+      title: bindPluginText(ctx, "tools.sequencePlayer", zhFallback),
       shortcut: "f",
       order: 40,
       layer: "stage",

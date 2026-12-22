@@ -1,0 +1,89 @@
+{
+  "$manifest": {
+    "name": "Canvas Pro Tools (9-Slice / Review Annotations)",
+    "description": "Pluggable floating HUD canvas tools: interactive magenta 9-slice guides (symmetry, auto-detect, live stretch preview, Unity border copy) and pin/box/arrow review annotation compositing & export.",
+    "tags": ["Tier 1 ESM", "9-Slice / Annotation"],
+    "contributes": {
+      "canvasTools": {
+        "nine-slice": { "title": "9-Slice" },
+        "annotation": { "title": "Annotate" }
+      },
+      "inspectorPanels": {
+        "nine-slice-panel": { "title": "9-Slice Guides" },
+        "annotation-panel": { "title": "Review Annotations" }
+      }
+    }
+  },
+  "tools": {
+    "nineSlice": "9-Slice",
+    "annotation": "Annotate"
+  },
+  "panels": {
+    "nineSlice": "9-Slice Guides",
+    "annotation": "Review Annotations"
+  },
+  "nineSlice": {
+    "sectionTitle": "9-Slice (9)",
+    "centerSize": "Center {width}×{height}",
+    "edgeLeftTitle": "Left margin (px) — drag L label to scrub",
+    "edgeBottomTitle": "Bottom margin (px) — drag B label to scrub",
+    "edgeRightTitle": "Right margin (px) — drag R label to scrub",
+    "edgeTopTitle": "Top margin (px) — drag T label to scrub",
+    "symmetry": {
+      "hv": "Symmetric",
+      "all": "Uniform",
+      "free": "Free"
+    },
+    "autoDetect": "Auto-Detect",
+    "stretchPreview": "Stretch Preview",
+    "copyUnity": "Unity",
+    "stretchPreviewTitle": "9-Patch Live Stretch",
+    "stretchWidthTitle": "Target stretch width (px) — drag W to scrub",
+    "stretchHeightTitle": "Target stretch height (px) — drag H to scrub",
+    "toast": {
+      "openInStageFirst": "Open this image in the stage first to run auto-detect",
+      "readPixelsFailed": "Unable to read image pixels for 9-slice auto-detection",
+      "autoDetectConfident": "Auto-detected optimal 9-slice guides avoiding corners",
+      "autoDetectFallback": "Initialized 9-slice guides with default ratios",
+      "copiedUnity": "Copied Unity border values: {value}",
+      "copyFailed": "Copy failed: {error}"
+    }
+  },
+  "annotation": {
+    "sectionTitle": "Annotations (A)",
+    "count": "{count} notes",
+    "count_one": "{count} note",
+    "count_other": "{count} notes",
+    "pinTitle": "Note #{seq}",
+    "reopen": "Reopen",
+    "markResolved": "Resolve",
+    "delete": "Delete",
+    "newRect": "New Box Annotation",
+    "newArrow": "New Arrow Annotation",
+    "newPin": "New Pin Annotation",
+    "draftPlaceholder": "Enter review note (Enter to save)...",
+    "cancel": "Cancel",
+    "add": "Add",
+    "modePinRect": "Pin / Box",
+    "modeArrow": "Arrow",
+    "hintArrow": "Drag on the image to draw a red callout arrow",
+    "hintPinRect": "Click to place a numbered pin, or drag to draw a red box",
+    "copyImage": "Copy Review PNG",
+    "downloadImageTitle": "Download annotated PNG",
+    "toast": {
+      "openInStageFirst": "Open this image in the stage first to composite and export",
+      "copiedPng": "Copied annotated review PNG to clipboard (Ctrl+V to paste)",
+      "copyPngFailed": "Failed to copy annotated PNG: {error}",
+      "exportedPng": "Exported annotated review PNG",
+      "exportPngFailed": "Failed to export PNG: {error}"
+    },
+    "export": {
+      "imageNotLoaded": "Image has not finished loading",
+      "resolvedTag": "[Resolved]",
+      "emptyComment": "(No comment)",
+      "canvasInitFailed": "Failed to initialize canvas",
+      "header": "Vexel Review Annotations · {relPath}  ({width}×{height})",
+      "pngFailed": "Failed to generate annotated PNG"
+    }
+  }
+}

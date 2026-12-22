@@ -75,12 +75,83 @@ export function vexelSharedPlugin(options = {}) {
       export const {
         Button, Checkbox, ConfirmDialog, EmptyState, FloatingHud, HudButton, HudDivider,
         IconRailButton, Input, InspectorSection, Kbd, NumericField, PermissionDialog,
-        SegmentedControl, Select, Slider, StatusPill, Textarea, ViewHeader
+        SegmentedControl, Select, Slider, StatusPill, Textarea, ViewHeader,
+        UiKitLocaleProvider, useUiKitMessages
       } = U;
     `,
     "@vexel/sdk": `
       const S = window.__VEXEL_SHARED__.sdk;
       export default S;
+    `,
+    "@vexel/plugin-i18n": `
+      function interpolate(tpl, params) {
+        if (!params) return tpl;
+        return String(tpl).replace(/\\{([a-zA-Z0-9_.-]+)\\}/g, (m, k) =>
+          params[k] === undefined || params[k] === null ? m : String(params[k]),
+        );
+      }
+      function lookupFlat(obj, key) {
+        if (!obj || typeof obj !== "object") return undefined;
+        if (typeof obj[key] === "string") return obj[key];
+        let cur = obj;
+        for (const seg of key.split(".")) {
+          if (!cur || typeof cur !== "object") return undefined;
+          cur = cur[seg];
+        }
+        return typeof cur === "string" ? cur : undefined;
+      }
+      function makeFallbackT(fallbackCatalog) {
+        return (key, params, fallback) => {
+          const hit = lookupFlat(fallbackCatalog, key);
+          return interpolate(hit !== undefined ? hit : (fallback ?? key), params);
+        };
+      }
+      const fallbackFormatDate = (input, options) => {
+        const d = input instanceof Date ? input : new Date(input);
+        if (Number.isNaN(d.getTime())) return typeof input === "string" ? input : "";
+        try { return new Intl.DateTimeFormat("zh-CN", options).format(d); } catch { return d.toISOString(); }
+      };
+      const fallbackFormatNumber = (value, options) => {
+        try { return new Intl.NumberFormat("zh-CN", options).format(value); } catch { return String(value); }
+      };
+      const fallbackCompareText = (a, b) => a.localeCompare(b, "zh-CN", { numeric: true });
+
+      export function pluginT(ctx, key, params, fallbackCatalog, fallbackText) {
+        if (ctx && ctx.i18n && typeof ctx.i18n.t === "function") {
+          const fb = fallbackText ?? lookupFlat(fallbackCatalog, key);
+          return ctx.i18n.t(key, params, fb);
+        }
+        return makeFallbackT(fallbackCatalog)(key, params, fallbackText);
+      }
+
+      export function bindPluginText(ctx, key, fallbackCatalog, params, fallbackText) {
+        if (ctx && ctx.i18n && typeof ctx.i18n.bind === "function") {
+          const fb = fallbackText ?? lookupFlat(fallbackCatalog, key);
+          return ctx.i18n.bind(key, params, fb);
+        }
+        return makeFallbackT(fallbackCatalog)(key, params, fallbackText);
+      }
+
+      export function usePluginI18n(ctx, fallbackCatalog) {
+        if (ctx && ctx.i18n && typeof ctx.i18n.useTranslation === "function") {
+          const res = ctx.i18n.useTranslation();
+          return {
+            locale: res.locale,
+            t: (key, params, fallbackText) =>
+              res.t(key, params, fallbackText ?? lookupFlat(fallbackCatalog, key)),
+            formatDate: res.formatDate,
+            formatNumber: res.formatNumber,
+            compareText: res.compareText,
+          };
+        }
+        return {
+          locale: "zh-CN",
+          t: makeFallbackT(fallbackCatalog),
+          formatDate: fallbackFormatDate,
+          formatNumber: fallbackFormatNumber,
+          compareText: fallbackCompareText,
+        };
+      }
     `,
     "lucide-react": `
       const R = window.__VEXEL_SHARED__.react;
@@ -99,7 +170,7 @@ export function vexelSharedPlugin(options = {}) {
     name: "vexel-shared-runtime",
     setup(build) {
       build.onResolve(
-        { filter: /^(react|react-dom|react\/jsx-runtime|@vexel\/ui-kit|@vexel\/sdk|lucide-react)$/ },
+        { filter: /^(react|react-dom|react\/jsx-runtime|@vexel\/ui-kit|@vexel\/sdk|@vexel\/plugin-i18n|lucide-react)$/ },
         (args) => ({ path: args.path, namespace: "vexel-shared" }),
       );
       build.onLoad({ filter: /.*/, namespace: "vexel-shared" }, (args) => ({

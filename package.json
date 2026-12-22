@@ -1,9 +1,9 @@
 {
-  "name": "vexel-official-plugins",
-  "version": "2.1.0",
+  "name": "vexel-plugins",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
-  "description": "Official Vexel external .vpkg plugins monorepo & static marketplace generator",
+  "description": "Curated external .vpkg plugins monorepo & static marketplace generator for Vexel",
   "scripts": {
     "build": "node scripts/build-marketplace.mjs"
   },

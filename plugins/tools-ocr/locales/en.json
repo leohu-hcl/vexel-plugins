@@ -1,0 +1,65 @@
+{
+  "$manifest": {
+    "name": "Local Offline OCR (PP-OCRv5 ONNX)",
+    "description": "Standalone Rust ONNX Sidecar: runs PP-OCRv5 (Mobile / Server) offline with adaptive transparent-image matting, large-image sliding-window tiling with NMS deduplication, and one-click canvas text overlay copy.",
+    "tags": ["Tier 2 Sidecar", "Rust ONNX", "PP-OCRv5"],
+    "contributes": {
+      "canvasTools": {
+        "ocr": {
+          "title": "OCR Text"
+        }
+      },
+      "inspectorPanels": {
+        "ocr-panel": {
+          "title": "Local OCR"
+        }
+      }
+    }
+  },
+  "tool": {
+    "title": "OCR Text"
+  },
+  "panel": {
+    "title": "Local OCR"
+  },
+  "overlay": {
+    "boxTooltip": "{text} ({confidence}%) — Click to copy"
+  },
+  "inspector": {
+    "sectionTitle": "Local OCR (O)",
+    "statusReady": "Models Ready",
+    "statusMissing_one": "{count} file missing",
+    "statusMissing_other": "{count} files missing",
+    "statusMissing": "{count} files missing",
+    "variantLabel": "PP-OCRv5 Model",
+    "variantMobile": "Mobile (~21MB)",
+    "variantServer": "Server (~172MB)",
+    "downloadingBtn": "Downloading models...",
+    "downloadBtn": "Download Offline Models",
+    "runningBtn": "Running ONNX...",
+    "recognizeBtn": "Recognize Text",
+    "resultSummary_one": "{count} line · {ms}ms",
+    "resultSummary_other": "{count} lines · {ms}ms",
+    "resultSummary": "{count} lines · {ms}ms",
+    "resultSummaryTiled_one": "{count} line · {ms}ms · Tiled",
+    "resultSummaryTiled_other": "{count} lines · {ms}ms · Tiled",
+    "resultSummaryTiled": "{count} lines · {ms}ms · Tiled",
+    "copyAll": "Copy All",
+    "noTextDetected": "No text regions detected"
+  },
+  "toast": {
+    "copiedRecognized": "Copied recognized text: {text}",
+    "copiedLine": "Copied: {text}",
+    "copiedAll_one": "Copied {count} line",
+    "copiedAll_other": "Copied all {count} lines",
+    "copiedAll": "Copied all {count} lines",
+    "copyFailed": "Copy failed: {error}",
+    "downloadingModels": "Downloading PP-OCRv5 ({variant}) offline models...",
+    "modelsReady": "PP-OCRv5 offline models downloaded and ready",
+    "downloadFailed": "Model download failed: {error}",
+    "ocrComplete_one": "OCR complete: {count} line recognized ({ms}ms)",
+    "ocrComplete_other": "OCR complete: {count} lines recognized ({ms}ms)",
+    "ocrComplete": "OCR complete: {count} lines recognized ({ms}ms)",
+    "ocrFailed": "OCR recognition failed: {error}"
+  }
+}

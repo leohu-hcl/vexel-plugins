@@ -12,6 +12,8 @@ import {
   SkipForward,
 } from "lucide-react";
 import { Button, Input, StatusPill } from "@vexel/ui-kit";
+import { usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type { PluginContext, ViewerProps } from "./types";
 
 function formatBytes(bytes: number): string {
@@ -20,7 +22,8 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export function AudioViewer({ asset, streamUrl }: ViewerProps) {
+export function AudioViewer({ ctx, asset, streamUrl }: ViewerProps & { ctx: PluginContext }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
@@ -98,7 +101,7 @@ export function AudioViewer({ asset, streamUrl }: ViewerProps) {
               </div>
             </div>
           </div>
-          <StatusPill tone="synced">AUDIO</StatusPill>
+          <StatusPill tone="synced">{t("audio.badge")}</StatusPill>
         </div>
 
         <div className="h-28 rounded-[6px] border border-vx-line bg-vx-ground px-3 py-2 flex items-end overflow-hidden">
@@ -118,7 +121,8 @@ export function AudioViewer({ asset, streamUrl }: ViewerProps) {
   );
 }
 
-export function VideoViewer({ asset, streamUrl }: ViewerProps) {
+export function VideoViewer({ ctx, asset, streamUrl }: ViewerProps & { ctx: PluginContext }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [rate, setRate] = useState(1);
   const [meta, setMeta] = useState<{ w: number; h: number; dur: number } | null>(null);
@@ -158,7 +162,7 @@ export function VideoViewer({ asset, streamUrl }: ViewerProps) {
             icon={<SkipBack className="w-3 h-3" />}
             onClick={() => stepFrame(-1)}
           >
-            -1帧
+            {t("video.prevFrame")}
           </Button>
           <Button
             size="sm"
@@ -166,7 +170,7 @@ export function VideoViewer({ asset, streamUrl }: ViewerProps) {
             icon={<SkipForward className="w-3 h-3" />}
             onClick={() => stepFrame(1)}
           >
-            +1帧
+            {t("video.nextFrame")}
           </Button>
           {[0.5, 1, 1.5, 2].map((r) => (
             <button
@@ -207,9 +211,10 @@ export function VideoViewer({ asset, streamUrl }: ViewerProps) {
 }
 
 export function TextCodeViewer({ ctx, asset, streamUrl }: ViewerProps & { ctx: PluginContext }) {
+  const { t, formatNumber } = usePluginI18n(ctx, zhFallback);
   const [content, setContent] = useState<string>("");
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [errorRaw, setErrorRaw] = useState<string | null>(null);
   const [prettyJson, setPrettyJson] = useState(true);
   const [filter, setFilter] = useState("");
   const [copied, setCopied] = useState(false);
@@ -220,7 +225,7 @@ export function TextCodeViewer({ ctx, asset, streamUrl }: ViewerProps & { ctx: P
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    setError(null);
+    setErrorRaw(null);
 
     (async () => {
       try {
@@ -242,7 +247,7 @@ export function TextCodeViewer({ ctx, asset, streamUrl }: ViewerProps & { ctx: P
         }
       } catch (err) {
         if (alive) {
-          setError(`读取文本失败: ${String(err)}`);
+          setErrorRaw(String(err));
           setLoading(false);
         }
       }
@@ -276,10 +281,10 @@ export function TextCodeViewer({ ctx, asset, streamUrl }: ViewerProps & { ctx: P
     try {
       await navigator.clipboard.writeText(formatted);
       setCopied(true);
-      ctx.host.toast("success", "已复制全文到剪贴板");
+      ctx.host.toast("success", t("text.copiedToast"));
       setTimeout(() => setCopied(false), 1500);
     } catch (e) {
-      ctx.host.toast("error", `复制失败: ${String(e)}`);
+      ctx.host.toast("error", t("text.copyFailedToast", { error: String(e) }));
     }
   };
 
@@ -290,7 +295,7 @@ export function TextCodeViewer({ ctx, asset, streamUrl }: ViewerProps & { ctx: P
           <FileCode2 className="w-4 h-4 text-vx-studio shrink-0" />
           <span className="text-[12px] font-medium text-vx-ink truncate">{fileName}</span>
           <span className="vx-mono text-[10.5px] text-vx-ink-muted">
-            {lines.length} 行 · {formatBytes(asset.sizeBytes)}
+            {t("text.lineCount", { count: lines.length })} · {formatBytes(asset.sizeBytes)}
           </span>
         </div>
 
@@ -300,7 +305,7 @@ export function TextCodeViewer({ ctx, asset, streamUrl }: ViewerProps & { ctx: P
             <Input
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              placeholder="过滤行..."
+              placeholder={t("text.filterPlaceholder")}
               className="h-6 pl-7 w-40 text-[11px]"
             />
           </div>
@@ -312,7 +317,7 @@ export function TextCodeViewer({ ctx, asset, streamUrl }: ViewerProps & { ctx: P
               icon={<Braces className="w-3 h-3" />}
               onClick={() => setPrettyJson((v) => !v)}
             >
-              格式化
+              {t("text.formatJson")}
             </Button>
           )}
 
@@ -322,7 +327,7 @@ export function TextCodeViewer({ ctx, asset, streamUrl }: ViewerProps & { ctx: P
             icon={copied ? <Check className="w-3 h-3 text-vx-ok" /> : <Copy className="w-3 h-3" />}
             onClick={handleCopy}
           >
-            {copied ? "已复制" : "复制"}
+            {copied ? t("text.copied") : t("text.copy")}
           </Button>
         </div>
       </div>
@@ -330,11 +335,11 @@ export function TextCodeViewer({ ctx, asset, streamUrl }: ViewerProps & { ctx: P
       {loading ? (
         <div className="flex-1 flex items-center justify-center gap-2 text-[12px] text-vx-ink-soft">
           <Loader2 className="w-4 h-4 animate-spin text-vx-studio" />
-          <span>读取文件中...</span>
+          <span>{t("text.loading")}</span>
         </div>
-      ) : error ? (
+      ) : errorRaw ? (
         <div className="flex-1 flex items-center justify-center text-[12px] text-vx-danger p-6">
-          {error}
+          {t("text.readFailed", { error: errorRaw })}
         </div>
       ) : (
         <div className="flex-1 overflow-auto p-3 vx-mono text-[11.5px] leading-[1.6] select-text">
@@ -348,7 +353,7 @@ export function TextCodeViewer({ ctx, asset, streamUrl }: ViewerProps & { ctx: P
           ))}
           {lines.length > 4000 && (
             <div className="py-3 text-center text-vx-ink-muted">
-              仅展示前 4,000 行（共 {lines.length} 行）
+              {t("text.truncated", { limit: formatNumber(4000), total: formatNumber(lines.length) })}
             </div>
           )}
         </div>

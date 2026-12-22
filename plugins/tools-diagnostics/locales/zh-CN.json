@@ -1,0 +1,56 @@
+{
+  "$manifest": {
+    "name": "L3 插件沙箱自检面板",
+    "description": "用于实时验证 ErrorBoundary 局部容错降级与 Rust CapabilityGatekeeper 越权拦截行为的诊断插件。",
+    "tags": ["Tier 1 ESM", "诊断"],
+    "contributes": {
+      "activityRail": {
+        "diagnostics": {
+          "title": "沙箱自检",
+          "shortLabel": "自检"
+        }
+      },
+      "commands": {
+        "diagnostics.pingKv": {
+          "title": "自检：验证插件隔离 KV 存储"
+        }
+      }
+    }
+  },
+  "view": {
+    "title": "沙箱自检",
+    "shortLabel": "自检"
+  },
+  "command": {
+    "category": "诊断",
+    "pingKv": "自检：验证插件隔离 KV 存储"
+  },
+  "panel": {
+    "title": "L3 插件安全与容错实时验证台",
+    "gatekeeperOnline": "权限网关在线",
+    "descPrefix": "本插件只声明了 ",
+    "descAnd": " 与 ",
+    "descOmitted": "，刻意未声明 ",
+    "descSuffix": "。"
+  },
+  "actions": {
+    "testKv": "测试已授权 KV 读写",
+    "testUnauthorizedFs": "测试越权 fs.readText（应拦截）",
+    "simulateCrash": "模拟插件渲染崩溃（验证局部降级）"
+  },
+  "log": {
+    "ready": "准备就绪：可实时验证 ErrorBoundary 容错与 Rust CapabilityGatekeeper 越权拦截。",
+    "kvOk": "[OK] storage:plugin-kv 读写成功 → last_ping = \"{value}\"",
+    "kvErr": "[ERR] KV 调用失败: {error}",
+    "fsUnexpected": "[UNEXPECTED] 未授权 fs.readText 竟然通过了！",
+    "fsBlocked": "[BLOCKED ✓] 越权 fs.readText 已被权限网关拦截 → {error}"
+  },
+  "toast": {
+    "kvOk": "KV 原语读写成功: {value}",
+    "fsBlocked": "权限网关成功拦截未授权的 fs:workspace-read 调用",
+    "cmdKvOk": "插件隔离 KV 写入成功"
+  },
+  "crash": {
+    "error": "vexel.tools.diagnostics 内部模拟插件渲染崩溃！"
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "$manifest": {
+    "name": "AI Agent 多 CLI 联合审图",
+    "description": "独立 Tier 2 Sidecar 插件：自动探测并无窗调度 agy / Codex / Claude Code / OMP / Pi 5 种本地 CLI，支持单图对比与整包目录联合审核、异步实时流监控控制台、即时中止与审核门禁回写。",
+    "tags": ["Tier 2 Sidecar", "AI Agent"],
+    "contributes": {
+      "activityRail": {
+        "workflow-agent": { "title": "AI 审图" }
+      },
+      "commands": {
+        "workflow-agent.open": { "title": "打开 AI Agent 多 CLI 联合审图与流监控台" }
+      }
+    }
+  },
+  "common": {
+    "unknownError": "未知错误"
+  },
+  "view": {
+    "title": "AI 审图",
+    "shortLabel": "AI"
+  },
+  "command": {
+    "open": "打开 AI Agent 多 CLI 联合审图与流监控台",
+    "category": "AI Agent"
+  },
+  "errors": {
+    "runFailed": "AI 审图执行失败"
+  },
+  "verdict": {
+    "approve": "建议放行",
+    "needs_review": "需人工复核",
+    "reject": "建议返修"
+  },
+  "workflow": {
+    "headerTitle": "AI 联合审图",
+    "modeSingle": "单图精审",
+    "modeDirectory": "目录联合审",
+    "noWorkspace": "请先打开任意本地或 NAS 工作区，即可对单张切图或整个子目录发起 AI 联合审图。",
+    "searchPlaceholder": "搜索文件名过滤…",
+    "emptyWorkspaceAssets": "当前工作区暂无资产",
+    "noMatchingAssets": "无匹配资产",
+    "followSelectionTitle": "同步画廊或审核页当前选中的资产",
+    "followSelectionBtn": "跟随当前选中",
+    "startSingleBtn": "启动单图 AI 审阅",
+    "dropdownCappedHint": "匹配 {total} 项（下拉仅渲染前 {limit} 项，请输入左侧关键词缩小范围，或点「跟随当前选中」）",
+    "dirPrefixPlaceholder": "目录前缀（留空表示整个工作区根目录）",
+    "rootDirOption": "(根目录)",
+    "maxImagesPrefix": "最多图数",
+    "startDirectoryBtn": "启动整包联合审核",
+    "singleHistoryTitle": "单图 AI 审阅记录 ({count})",
+    "clearHistoryBtn": "清空历史",
+    "emptyHistory": "暂无记录",
+    "applyToReviewGateBtn": "采纳并回写审核门禁",
+    "dirHistoryTitle": "目录联合审阅记录 ({count})",
+    "workspaceRootLabel": "(工作区根目录)",
+    "assetCount": "{count} 项",
+    "errors": {
+      "noMatchedDirAssets": "所选目录前缀下没有匹配资产"
+    },
+    "toast": {
+      "initFailed": "初始化 AI Agent Sidecar 失败: {error}",
+      "noSelectionWithReview": "当前尚未选中任何资产，请先在画廊或审核门禁点击目标图片",
+      "noSelection": "当前尚未选中任何资产，请先在画廊点击目标图片",
+      "wrongWorkspace": "当前选中资产属于其他工作区，请先切换工作区",
+      "assetLocked": "已锁定目标资产：{relPath}",
+      "configSaved": "AI Agent CLI 配置已保存",
+      "selectAssetFirst": "请先选择要审阅的目标资产",
+      "singleDone": "AI 审图完成：{verdict} ({durationMs}ms)",
+      "singleDoneWriteback": "AI 审图完成：{verdict} ({durationMs}ms) · 已自动回写门禁",
+      "singleFailed": "AI 单图审阅失败: {error}",
+      "dirDone": "整包目录联合审核完成：{verdict}",
+      "dirFailed": "目录联合审核失败: {error}",
+      "cancelSent": "已发送中止信号给 Agent CLI",
+      "cancelFailed": "中止失败: {error}",
+      "historyCleared": "已清空当前工作区的 AI 审图历史记录",
+      "clearHistoryFailed": "清空记录失败: {error}",
+      "writebackSuccess": "已将 AI 结论回写至审核门禁：{relPath}",
+      "writebackUnavailable": "当前未启用审核门禁插件，无法回写",
+      "writebackFailed": "回写失败: {error}"
+    }
+  },
+  "settings": {
+    "title": "本地 AI Agent CLI 自动探测与调度配置（5 引擎）",
+    "redetectBtn": "重新探测",
+    "testingBtn": "测试中…",
+    "testBtn": "连通测试",
+    "saveBtn": "保存配置",
+    "notFoundInPath": "未在 PATH 中检测到可执行文件",
+    "notDetected": "未检测到",
+    "modelLabel": "模型名称（留空用 CLI 默认）",
+    "loadingModels": "读取中…",
+    "fetchModels": "读取本地模型",
+    "modelPlaceholder": "例如 gpt-5 / claude-sonnet-4",
+    "reasoningEffortLabel": "推理深度（Reasoning Effort）",
+    "reasoningDefault": "默认 (auto)",
+    "writebackLabel": "门禁自动回写策略",
+    "writebackRequiresReview": "（需启用审核门禁）",
+    "writeback": {
+      "advisory": "仅建议（人工手动采纳）",
+      "markRejected": "AI 判 Reject 自动标为需返修",
+      "autoApproveLowRisk": "低风险 Approve 自动放行 + Reject 标返修"
+    },
+    "timeoutLabel": "超时阈值（秒）",
+    "execPathLabel": "自定义可执行文件路径（覆盖 PATH 探测）",
+    "execPathPlaceholder": "留空自动从 PATH / APPDATA npm 探测",
+    "customPromptLabel": "项目附加审图规范 Prompt（可选）",
+    "customPromptPlaceholder": "例如：所有主界面按钮须保持 2px 暖金描边，禁止白边锯齿…",
+    "testPass": "PASS",
+    "testFail": "FAIL",
+    "toast": {
+      "modelsLoaded": "已从 {tool} 本地配置读取 {count} 个可用模型",
+      "modelsLoadFailed": "读取模型列表失败: {error}",
+      "testSuccess": "{tool} 连通性测试成功 ({durationMs}ms)",
+      "testFailed": "{tool} 测试失败: {error}",
+      "testException": "连通性测试异常: {error}"
+    }
+  },
+  "console": {
+    "title": "AI Agent 实时流监控台",
+    "statusRunning": "推理执行中…",
+    "statusIdle": "空闲",
+    "cancelBtn": "中止进程",
+    "clearBtn": "清空",
+    "emptyHint": "等待启动审图任务。支持实时捕获 agy / Claude Code / Codex 工具调用、流式文本与 Token 消耗。"
+  },
+  "inspector": {
+    "title": "AI 审图",
+    "verdict": {
+      "approve": "AI 建议放行",
+      "needs_review": "AI 建议复核",
+      "reject": "AI 建议返修"
+    },
+    "empty": "该资产尚无 AI 审图记录。",
+    "reviewingBtn": "审阅中…",
+    "reviewNowBtn": "立即 AI 审图",
+    "consoleBtn": "控制台",
+    "toast": {
+      "reviewDone": "AI 审图完成：{verdict}",
+      "reviewFailed": "AI 审图失败: {error}"
+    }
+  }
+}

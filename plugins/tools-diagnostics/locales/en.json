@@ -1,0 +1,56 @@
+{
+  "$manifest": {
+    "name": "L3 Plugin Sandbox Diagnostics",
+    "description": "Diagnostics plugin for real-time verification of ErrorBoundary fault isolation and Rust CapabilityGatekeeper permission enforcement.",
+    "tags": ["Tier 1 ESM", "Diagnostics"],
+    "contributes": {
+      "activityRail": {
+        "diagnostics": {
+          "title": "Sandbox Diagnostics",
+          "shortLabel": "Diag"
+        }
+      },
+      "commands": {
+        "diagnostics.pingKv": {
+          "title": "Diagnostics: Verify Isolated Plugin KV Storage"
+        }
+      }
+    }
+  },
+  "view": {
+    "title": "Sandbox Diagnostics",
+    "shortLabel": "Diag"
+  },
+  "command": {
+    "category": "Diagnostics",
+    "pingKv": "Diagnostics: Verify Isolated Plugin KV Storage"
+  },
+  "panel": {
+    "title": "L3 Plugin Security & Fault-Isolation Console",
+    "gatekeeperOnline": "Gatekeeper Online",
+    "descPrefix": "This plugin only declares ",
+    "descAnd": " and ",
+    "descOmitted": ", intentionally omitting ",
+    "descSuffix": "."
+  },
+  "actions": {
+    "testKv": "Test Authorized KV Read/Write",
+    "testUnauthorizedFs": "Test Unauthorized fs.readText (Should Block)",
+    "simulateCrash": "Simulate Render Crash (Test Fault Isolation)"
+  },
+  "log": {
+    "ready": "Ready: verify ErrorBoundary fault isolation and Rust CapabilityGatekeeper enforcement in real time.",
+    "kvOk": "[OK] storage:plugin-kv read/write succeeded → last_ping = \"{value}\"",
+    "kvErr": "[ERR] KV call failed: {error}",
+    "fsUnexpected": "[UNEXPECTED] Unauthorized fs.readText unexpectedly succeeded!",
+    "fsBlocked": "[BLOCKED ✓] Unauthorized fs.readText blocked by CapabilityGatekeeper → {error}"
+  },
+  "toast": {
+    "kvOk": "KV primitive read/write succeeded: {value}",
+    "fsBlocked": "CapabilityGatekeeper blocked unauthorized fs:workspace-read call",
+    "cmdKvOk": "Isolated plugin KV write succeeded"
+  },
+  "crash": {
+    "error": "Simulated plugin render panic inside vexel.tools.diagnostics!"
+  }
+}

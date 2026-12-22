@@ -1,4 +1,6 @@
 import { Grid3X3, MapPin } from "lucide-react";
+import { bindPluginText } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import { AnnotationInspector, AnnotationOverlay } from "./AnnotationTool";
 import { NineSliceInspector, NineSliceOverlay } from "./NineSliceTool";
 
@@ -19,7 +21,7 @@ const toolsCanvasPlugin = {
 
     ctx.registerCanvasTool({
       id: "nine-slice",
-      title: "九宫格",
+      title: bindPluginText(ctx, "tools.nineSlice", zhFallback),
       shortcut: "9",
       order: 10,
       layer: "image",
@@ -30,7 +32,7 @@ const toolsCanvasPlugin = {
 
     ctx.registerCanvasTool({
       id: "annotation",
-      title: "标注",
+      title: bindPluginText(ctx, "tools.annotation", zhFallback),
       shortcut: "a",
       order: 20,
       layer: "image",
@@ -40,7 +42,7 @@ const toolsCanvasPlugin = {
 
     ctx.registerInspectorPanel({
       id: "nine-slice-panel",
-      title: "九宫格切线",
+      title: bindPluginText(ctx, "panels.nineSlice", zhFallback),
       order: 30,
       when: (asset: any) => asset?.kind === "image" || asset?.kind === "psd",
       Component: (props: any) => <NineSliceInspector {...props} ctx={ctx} />,
@@ -48,7 +50,7 @@ const toolsCanvasPlugin = {
 
     ctx.registerInspectorPanel({
       id: "annotation-panel",
-      title: "返修标注",
+      title: bindPluginText(ctx, "panels.annotation", zhFallback),
       order: 40,
       when: (asset: any) => asset?.kind === "image" || asset?.kind === "psd",
       Component: (props: any) => <AnnotationInspector {...props} ctx={ctx} />,

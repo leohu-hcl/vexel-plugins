@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Copy, Expand, Grid3X3, Link2, Unlink2, Wand2 } from "lucide-react";
 import { Button, InspectorSection, NumericField } from "@vexel/ui-kit";
+import { usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type { CanvasToolOverlayProps, InspectorPanelProps, PluginContext } from "./types";
 import {
   applyNineSliceEdgeChange,
@@ -206,9 +208,11 @@ export function NineSliceOverlay({
 function NineSliceStretchPreview({
   img,
   guides,
+  t,
 }: {
   img: HTMLImageElement | null;
   guides: NineSliceGuides;
+  t: (key: string, params?: Record<string, string | number>) => string;
 }) {
   const cvsRef = useRef<HTMLCanvasElement | null>(null);
   const [targetW, setTargetW] = useState(220);
@@ -270,7 +274,7 @@ function NineSliceStretchPreview({
   return (
     <div className="rounded-[6px] border border-vx-line bg-vx-ground p-2 flex flex-col gap-2">
       <div className="flex items-center justify-between text-[10.5px] text-vx-ink-muted vx-mono">
-        <span>9-Patch 实时拉伸</span>
+        <span>{t("nineSlice.stretchPreviewTitle")}</span>
         <span>
           {targetW}×{targetH}
         </span>
@@ -284,7 +288,7 @@ function NineSliceStretchPreview({
           value={targetW}
           min={32}
           max={420}
-          title="目标拉伸宽度 (px) — 拖动 W 可平滑调节"
+          title={t("nineSlice.stretchWidthTitle")}
           onChange={(v) => setTargetW(Math.max(32, Math.min(420, Number(v) || 32)))}
         />
         <NumericField
@@ -292,7 +296,7 @@ function NineSliceStretchPreview({
           value={targetH}
           min={32}
           max={240}
-          title="目标拉伸高度 (px) — 拖动 H 可平滑调节"
+          title={t("nineSlice.stretchHeightTitle")}
           onChange={(v) => setTargetH(Math.max(32, Math.min(240, Number(v) || 32)))}
         />
       </div>
@@ -304,6 +308,7 @@ export function NineSliceInspector({
   ctx,
   asset,
 }: InspectorPanelProps & { ctx: PluginContext }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const snap = useToolsSnapshot();
   const [activeToolId, setActiveToolId] = useState<string | null>(() =>
     ctx.host.contributions.getActiveCanvasToolId(),
@@ -345,19 +350,21 @@ export function NineSliceInspector({
 
   const handleAutoDetect = () => {
     if (snap.activeImageKey !== key || !snap.activeImageEl) {
-      ctx.host.toast("info", "请先在舞台中打开该图片再执行智能识别");
+      ctx.host.toast("info", t("nineSlice.toast.openInStageFirst"));
       return;
     }
     const res = autoDetectNineSliceFromImage(snap.activeImageEl);
     if (!res) {
-      ctx.host.toast("error", "无法读取图片像素进行自动九宫格分析");
+      ctx.host.toast("error", t("nineSlice.toast.readPixelsFailed"));
       return;
     }
     canvasToolsStore.setNineSlice(key, res.guides);
     void ctx.host.call("kv", "set", { key: `nineslice:${key}`, value: res.guides });
     ctx.host.toast(
       "success",
-      res.confident ? "已智能避开圆角并定位最优九宫格切线" : "已按默认比例初始化九宫格切线",
+      res.confident
+        ? t("nineSlice.toast.autoDetectConfident")
+        : t("nineSlice.toast.autoDetectFallback"),
     );
   };
 
@@ -365,18 +372,21 @@ export function NineSliceInspector({
     const text = formatUnityNineSlice(guides);
     try {
       await navigator.clipboard.writeText(text);
-      ctx.host.toast("success", `已复制 Unity 边框参数：${text}`);
+      ctx.host.toast("success", t("nineSlice.toast.copiedUnity", { value: text }));
     } catch (e) {
-      ctx.host.toast("error", `复制失败: ${String(e)}`);
+      ctx.host.toast("error", t("nineSlice.toast.copyFailed", { error: String(e) }));
     }
   };
 
   return (
     <InspectorSection
-      title="Nine-Slice (9)"
+      title={t("nineSlice.sectionTitle")}
       right={
         <span className="vx-mono text-[10px] text-[#ff8ab5]">
-          中区 {Math.max(0, w - guides.left - guides.right)}×{Math.max(0, h - guides.top - guides.bottom)}
+          {t("nineSlice.centerSize", {
+            width: Math.max(0, w - guides.left - guides.right),
+            height: Math.max(0, h - guides.top - guides.bottom),
+          })}
         </span>
       }
     >
@@ -387,7 +397,7 @@ export function NineSliceInspector({
             value={guides.left}
             min={0}
             max={w}
-            title="左边距 Left (px) — 拖动 L 标签可平滑调节"
+            title={t("nineSlice.edgeLeftTitle")}
             onChange={(v) => updateEdge("left", Number(v) || 0)}
           />
           <NumericField
@@ -395,7 +405,7 @@ export function NineSliceInspector({
             value={guides.bottom}
             min={0}
             max={h}
-            title="下边距 Bottom (px) — 拖动 B 标签可平滑调节"
+            title={t("nineSlice.edgeBottomTitle")}
             onChange={(v) => updateEdge("bottom", Number(v) || 0)}
           />
           <NumericField
@@ -403,7 +413,7 @@ export function NineSliceInspector({
             value={guides.right}
             min={0}
             max={w}
-            title="右边距 Right (px) — 拖动 R 标签可平滑调节"
+            title={t("nineSlice.edgeRightTitle")}
             onChange={(v) => updateEdge("right", Number(v) || 0)}
           />
           <NumericField
@@ -411,7 +421,7 @@ export function NineSliceInspector({
             value={guides.top}
             min={0}
             max={h}
-            title="上边距 Top (px) — 拖动 T 标签可平滑调节"
+            title={t("nineSlice.edgeTopTitle")}
             onChange={(v) => updateEdge("top", Number(v) || 0)}
           />
         </div>
@@ -431,7 +441,11 @@ export function NineSliceInspector({
             }
             onClick={cycleSymmetry}
           >
-            {sym === "hv" ? "对称" : sym === "all" ? "四边等距" : "独立"}
+            {sym === "hv"
+              ? t("nineSlice.symmetry.hv")
+              : sym === "all"
+                ? t("nineSlice.symmetry.all")
+                : t("nineSlice.symmetry.free")}
           </Button>
           <Button
             size="sm"
@@ -439,7 +453,7 @@ export function NineSliceInspector({
             icon={<Wand2 className="w-3 h-3 text-vx-studio" />}
             onClick={handleAutoDetect}
           >
-            智能识别
+            {t("nineSlice.autoDetect")}
           </Button>
           <Button
             size="sm"
@@ -449,7 +463,7 @@ export function NineSliceInspector({
               canvasToolsStore.patch({ nineSlicePreviewOpen: !snap.nineSlicePreviewOpen })
             }
           >
-            拉伸预览
+            {t("nineSlice.stretchPreview")}
           </Button>
           <Button
             size="sm"
@@ -457,7 +471,7 @@ export function NineSliceInspector({
             icon={<Copy className="w-3 h-3" />}
             onClick={handleCopyUnity}
           >
-            Unity
+            {t("nineSlice.copyUnity")}
           </Button>
         </div>
 
@@ -465,6 +479,7 @@ export function NineSliceInspector({
           <NineSliceStretchPreview
             img={snap.activeImageKey === key ? snap.activeImageEl : null}
             guides={guides}
+            t={t}
           />
         )}
       </div>

@@ -1,0 +1,127 @@
+{
+  "$manifest": {
+    "name": "多格式专业预览（PSD / 字体 / 序列帧 / 音视频 / 源码）",
+    "description": "提供 PSD/PSB 图层检视与实时显隐合成面板、实时字体试排、序列帧与雪碧图播放器及音视频/文本源码预览。",
+    "tags": ["Tier 1 ESM", "PSD / 字体 / 音视频"],
+    "contributes": {
+      "assetViewers": {
+        "rich-font": { "title": "字体试排" },
+        "rich-audio": { "title": "音频预览" },
+        "rich-video": { "title": "视频预览" },
+        "rich-text": { "title": "文本源码" }
+      },
+      "inspectorPanels": {
+        "psd-layers": { "title": "PSD / PSB 图层" }
+      },
+      "canvasTools": {
+        "sequence-player": { "title": "序列帧" }
+      }
+    }
+  },
+  "viewers": {
+    "font": "字体试排",
+    "audio": "音频预览",
+    "video": "视频预览",
+    "text": "文本源码"
+  },
+  "inspector": {
+    "psdLayers": "PSD / PSB 图层"
+  },
+  "tools": {
+    "sequencePlayer": "序列帧"
+  },
+  "font": {
+    "defaultSpecimen": "敏捷的棕色狐狸跃过懒狗 · Vexel 美术资产工作台 0123456789 !@#$%^&*()",
+    "glyphSet": "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 ±×÷≠≤≥—·•「」【】￥$€%",
+    "loadFailed": "加载字体文件失败: {error}",
+    "statusError": "加载失败",
+    "statusLoading": "加载中",
+    "statusReady": "FontFace 就绪",
+    "size": "字号",
+    "tracking": "字距",
+    "lightPaper": "切浅色底",
+    "darkPaper": "切深色底",
+    "reset": "重置",
+    "samplePlaceholder": "输入任意中英文或数字实时试排...",
+    "loadingGlyphs": "正在通过 FontFace 加载字形...",
+    "sizeWaterfall": "字号瀑布流",
+    "characterSet": "字符集预览"
+  },
+  "audio": {
+    "badge": "音频"
+  },
+  "video": {
+    "prevFrame": "-1帧",
+    "nextFrame": "+1帧"
+  },
+  "text": {
+    "readFailed": "读取文本失败: {error}",
+    "copiedToast": "已复制全文到剪贴板",
+    "copyFailedToast": "复制失败: {error}",
+    "lineCount": "{count} 行",
+    "filterPlaceholder": "过滤行...",
+    "formatJson": "格式化",
+    "copied": "已复制",
+    "copy": "复制",
+    "loading": "读取文件中...",
+    "truncated": "仅展示前 {limit} 行（共 {total} 行）"
+  },
+  "psd": {
+    "sectionTitle": "PSD / PSB 图层",
+    "noInteractiveLayers": "未能提取可交互的独立图层（可能为扁平 PSD 或包含暂不支持的图层块）",
+    "compositeLabel": "图层实时合成 · {visible}/{total} 层",
+    "compositeFailed": "图层实时合成失败: {error}",
+    "cacheUpToDate": "本地缓存已是最新，开始解析图层…",
+    "cacheDownloaded": "已下载到本地缓存 ({size})，正在解析图层…",
+    "cacheFailed": "下载到本地缓存失败: {error}",
+    "layerCountShort": "{count}层",
+    "headerOnlyShort": "头信息",
+    "parsing": "解析 PSD 文件头与图层...",
+    "retryParse": "重试解析",
+    "colorSpace": "色彩空间",
+    "currentCanvas": "当前画布",
+    "canvasCustom": "自定义图层 ({visible}/{total})",
+    "canvasComposite": "PS 合并图",
+    "canvasHeaderOnly": "仅头信息",
+    "cacheAdvice": "解析图层列表与切换显隐需读取完整图层数据。建议先下载到本地大文件缓存（单槽覆盖，不产生历史冗余），避免跨网重复读取。",
+    "downloading": "下载中 {percent}%…",
+    "updateCacheAndParse": "更新本地缓存并解析图层",
+    "downloadCacheAndParse": "下载到本地缓存并解析图层",
+    "skipCacheForceParse": "跳过缓存，直接强制解析图层",
+    "forceParseLayers": "强制解析完整图层列表（支持显隐）",
+    "compositing": "合成中…",
+    "visibleRatio": "可见 {visible}/{total}",
+    "showAll": "全显",
+    "hideAll": "全隐",
+    "resetTitle": "还原为 Photoshop 原始合并图",
+    "reset": "还原",
+    "searchPlaceholder": "搜索 {count} 个图层或分组...",
+    "layerRowTitle": "{name}（点击切换显隐）",
+    "hideLayerTitle": "点击隐藏此图层",
+    "showLayerTitle": "点击显示此图层",
+    "clippingMaskTitle": "剪切蒙版图层",
+    "unnamedLayer": "(图层 #{index})",
+    "exitSoloTitle": "退出独显并恢复之前状态",
+    "soloTitle": "仅显示此图层 (Solo)",
+    "truncatedNote": "注：图层总数超过 {count}，仅展示前 {count} 个图层。",
+    "compositeTip": "提示：分图层合成支持常规栅格混合模式与剪切蒙版；如包含复杂 PS 特效或调节图层，可点击「还原」对照原合并图。",
+    "flatFileNote": "当前 PSD 为单层扁平文件，无独立子图层"
+  },
+  "sequence": {
+    "headerTitle": "序列帧 / 雪碧图播放器 — {fileName}",
+    "modeFrames": "多图序列 ({count}帧)",
+    "modeSheet": "雪碧图网格",
+    "sliceGrid": "切分网格",
+    "colsPrefix": "列",
+    "rowsPrefix": "行",
+    "framesPrefix": "帧",
+    "cellSize": "单帧 {width}×{height} px",
+    "frameIndicator": "帧 {current} / {total}",
+    "pause": "暂停",
+    "play": "播放",
+    "pingPong": "乒乓",
+    "loop": "循环",
+    "onionSkin": "洋葱皮",
+    "crosshair": "准星"
+  }
+}

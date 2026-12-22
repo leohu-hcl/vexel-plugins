@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { AlertTriangle, Copy, Play, Save, ShieldCheck } from "lucide-react";
 import { Button, Checkbox, Input, NumericField, StatusPill } from "@vexel/ui-kit";
+import { pluginT, usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type {
   LintGovernanceReport,
   LintRules,
@@ -28,6 +30,7 @@ export function LintGovernanceTab({
   config: WorkspaceReviewConfig;
   onSaveConfig: (next: WorkspaceReviewConfig) => Promise<void>;
 }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const [rules, setRules] = useState<LintRules>(config.lintRules);
   const [skipText, setSkipText] = useState(config.lintRules.skipLintGlobs.join(", "));
   const [exemptText, setExemptText] = useState(config.lintRules.alignExemptGlobs.join(", "));
@@ -68,10 +71,18 @@ export function LintGovernanceTab({
         setReport(res);
         ctx.host.toast(
           res.summary.errorCount > 0 ? "info" : "success",
-          `体检完成：健康分 ${res.summary.healthScore}/100（${res.issues.length} 条告警）`,
+          pluginT(
+            ctx,
+            "lint.doneToast",
+            { score: res.summary.healthScore, count: res.issues.length },
+            zhFallback,
+          ),
         );
       } catch (err) {
-        ctx.host.toast("error", `规范体检失败: ${String(err)}`);
+        ctx.host.toast(
+          "error",
+          pluginT(ctx, "lint.failedToast", { error: String(err) }, zhFallback),
+        );
       } finally {
         setRunning(false);
       }
@@ -95,6 +106,13 @@ export function LintGovernanceTab({
     overscan: 6,
   });
 
+  const sevLabels: Record<"all" | "error" | "warning" | "info", string> = {
+    all: t("lint.sevAll"),
+    error: t("lint.sevError"),
+    warning: t("lint.sevWarning"),
+    info: t("lint.sevInfo"),
+  };
+
   return (
     <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-4 bg-vx-ground/90">
       <div className="rounded-[8px] border border-vx-line bg-vx-rail p-4 flex flex-col gap-3">
@@ -102,10 +120,10 @@ export function LintGovernanceTab({
           <div>
             <h3 className="text-[13px] font-semibold text-vx-ink flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-vx-studio" />
-              切图规范体检规则（7 项静态规则 + 豁免 Glob）
+              {t("lint.rulesHeading")}
             </h3>
             <p className="text-[11.5px] text-vx-ink-soft mt-0.5">
-              同时支持无版本普通本地目录与 CAS 快照版本；保存规则后可直接驱动桌面端与 CLI 统一体检。
+              {t("lint.rulesDesc")}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -115,7 +133,7 @@ export function LintGovernanceTab({
               icon={<Save className="w-3.5 h-3.5" />}
               onClick={() => void handleSaveAndRun(false)}
             >
-              保存规则
+              {t("lint.saveRulesBtn")}
             </Button>
             <Button
               size="sm"
@@ -124,28 +142,28 @@ export function LintGovernanceTab({
               icon={<Play className="w-3.5 h-3.5" />}
               onClick={() => void handleSaveAndRun(true)}
             >
-              {running ? "体检扫描中…" : "保存并运行体检"}
+              {running ? t("lint.runningBtn") : t("lint.saveAndRunBtn")}
             </Button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
           <NumericField
-            prefix="体积上限 KB"
+            prefix={t("lint.maxFileSizeKb")}
             value={rules.maxFileSizeKb}
             min={0}
             step={128}
             onChange={(v) => setRules((r) => ({ ...r, maxFileSizeKb: Math.max(0, Number(v) || 0) }))}
           />
           <NumericField
-            prefix="最大单边 PX"
+            prefix={t("lint.maxResolutionPx")}
             value={rules.maxResolution}
             min={0}
             step={256}
             onChange={(v) => setRules((r) => ({ ...r, maxResolution: Math.max(0, Number(v) || 0) }))}
           />
           <NumericField
-            prefix="透明留白上限 %"
+            prefix={t("lint.maxTransparentMarginPct")}
             value={rules.maxTransparentMarginPct}
             min={0}
             max={99}
@@ -162,10 +180,10 @@ export function LintGovernanceTab({
         <div className="flex flex-wrap gap-4">
           {(
             [
-              ["requireEvenDimensions", "要求偶数尺寸 (2px)"],
-              ["requireMultipleOf4", "强制 4px 对齐 (ETC2/ASTC)"],
-              ["forbidNonAsciiFilename", "禁止中文/非 ASCII 路径"],
-              ["forbidSpacesOrSpecialChars", "禁止空格与特殊符号"],
+              ["requireEvenDimensions", t("lint.ruleEvenDim")],
+              ["requireMultipleOf4", t("lint.ruleMult4")],
+              ["forbidNonAsciiFilename", t("lint.ruleAsciiOnly")],
+              ["forbidSpacesOrSpecialChars", t("lint.ruleNoSpacesSpecial")],
             ] as const
           ).map(([key, label]) => (
             <Checkbox
@@ -179,19 +197,19 @@ export function LintGovernanceTab({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-vx-ink-muted">跳过体检 Glob（逗号分隔）</span>
+            <span className="text-[11px] text-vx-ink-muted">{t("lint.skipGlobsLabel")}</span>
             <Input
               value={skipText}
               onChange={(e) => setSkipText(e.target.value)}
-              placeholder="例如: **/raw/**, **/*.psd"
+              placeholder={t("lint.skipGlobsPlaceholder")}
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-vx-ink-muted">尺寸对齐豁免 Glob（逗号分隔）</span>
+            <span className="text-[11px] text-vx-ink-muted">{t("lint.exemptGlobsLabel")}</span>
             <Input
               value={exemptText}
               onChange={(e) => setExemptText(e.target.value)}
-              placeholder="例如: ui/slices/**, **/btn_*.png"
+              placeholder={t("lint.exemptGlobsPlaceholder")}
             />
           </label>
         </div>
@@ -201,7 +219,7 @@ export function LintGovernanceTab({
         <>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
             <div className="rounded-[8px] border border-vx-line bg-vx-rail p-3">
-              <div className="text-[11px] text-vx-ink-muted">资产健康分</div>
+              <div className="text-[11px] text-vx-ink-muted">{t("lint.healthScore")}</div>
               <div
                 className={`text-[22px] font-semibold vx-mono mt-1 ${
                   report.summary.healthScore >= 85
@@ -216,30 +234,30 @@ export function LintGovernanceTab({
               </div>
             </div>
             <div className="rounded-[8px] border border-vx-line bg-vx-rail p-3">
-              <div className="text-[11px] text-vx-ink-muted">扫描总量</div>
+              <div className="text-[11px] text-vx-ink-muted">{t("lint.totalScanned")}</div>
               <div className="text-[18px] font-semibold vx-mono text-vx-ink mt-1">
-                {report.summary.totalFiles} 项
+                {t("lint.itemCount", { count: report.summary.totalFiles })}
               </div>
               <div className="text-[10.5px] vx-mono text-vx-ink-muted">
                 {formatBytes(report.summary.totalBytes)}
               </div>
             </div>
             <div className="rounded-[8px] border border-vx-line bg-vx-rail p-3">
-              <div className="text-[11px] text-vx-ink-muted">严重错误</div>
+              <div className="text-[11px] text-vx-ink-muted">{t("lint.errorCount")}</div>
               <div className="text-[20px] font-semibold vx-mono text-vx-danger mt-1">
                 {report.summary.errorCount}
               </div>
             </div>
             <div className="rounded-[8px] border border-vx-line bg-vx-rail p-3">
-              <div className="text-[11px] text-vx-ink-muted">规范警告</div>
+              <div className="text-[11px] text-vx-ink-muted">{t("lint.warningCount")}</div>
               <div className="text-[20px] font-semibold vx-mono text-vx-warn mt-1">
                 {report.summary.warningCount}
               </div>
             </div>
             <div className="rounded-[8px] border border-vx-line bg-vx-rail p-3">
-              <div className="text-[11px] text-vx-ink-muted">重复文件浪费</div>
+              <div className="text-[11px] text-vx-ink-muted">{t("lint.duplicateWaste")}</div>
               <div className="text-[18px] font-semibold vx-mono text-vx-ink mt-1">
-                {report.summary.duplicateGroupCount} 组
+                {t("lint.groupCount", { count: report.summary.duplicateGroupCount })}
               </div>
               <div className="text-[10.5px] vx-mono text-vx-ink-muted">
                 {formatBytes(report.summary.duplicateWastedBytes)}
@@ -252,7 +270,7 @@ export function LintGovernanceTab({
               <div className="px-3.5 py-2.5 border-b border-vx-line flex items-center justify-between">
                 <span className="text-[12px] font-medium text-vx-ink flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 text-vx-warn" />
-                  告警清单 ({filteredIssues.length})
+                  {t("lint.issuesHeading", { count: filteredIssues.length })}
                 </span>
                 <div className="flex items-center gap-1">
                   {(["all", "error", "warning", "info"] as const).map((s) => (
@@ -266,7 +284,7 @@ export function LintGovernanceTab({
                           : "text-vx-ink-muted hover:text-vx-ink"
                       }`}
                     >
-                      {s}
+                      {sevLabels[s]}
                     </button>
                   ))}
                 </div>
@@ -274,7 +292,7 @@ export function LintGovernanceTab({
               <div ref={issuesScrollRef} className="max-h-[360px] overflow-y-auto">
                 {filteredIssues.length === 0 ? (
                   <div className="p-6 text-center text-[12px] text-vx-ok">
-                    全部通过，当前筛选项无规范问题！
+                    {t("lint.allPassed")}
                   </div>
                 ) : (
                   <div
@@ -332,14 +350,14 @@ export function LintGovernanceTab({
             <div className="rounded-[8px] border border-vx-line bg-vx-rail p-3.5 flex flex-col gap-3">
               <div>
                 <h4 className="text-[11.5px] font-semibold text-vx-ink-soft uppercase tracking-wider">
-                  格式体积分布
+                  {t("lint.formatBreakdown")}
                 </h4>
                 <div className="mt-2 flex flex-col gap-1.5">
                   {report.summary.formatBreakdown.slice(0, 8).map((b) => (
                     <div key={b.ext} className="flex items-center justify-between text-[11.5px] vx-mono">
                       <span className="text-vx-ink uppercase">.{b.ext}</span>
                       <span className="text-vx-ink-soft">
-                        {b.count} 项 · {formatBytes(b.totalBytes)}
+                        {t("lint.formatBucketMeta", { count: b.count, size: formatBytes(b.totalBytes) })}
                       </span>
                     </div>
                   ))}
@@ -348,7 +366,7 @@ export function LintGovernanceTab({
 
               <div className="border-t border-vx-line pt-3">
                 <h4 className="text-[11.5px] font-semibold text-vx-ink-soft uppercase tracking-wider">
-                  Top 体积资产
+                  {t("lint.largestAssets")}
                 </h4>
                 <div className="mt-2 flex flex-col gap-1.5">
                   {report.summary.largestFiles.slice(0, 6).map((f) => (
@@ -363,13 +381,16 @@ export function LintGovernanceTab({
               {report.summary.duplicateGroups.length > 0 && (
                 <div className="border-t border-vx-line pt-3">
                   <h4 className="text-[11.5px] font-semibold text-vx-ink-soft uppercase tracking-wider flex items-center gap-1">
-                    <Copy className="w-3 h-3" /> 重复哈希组
+                    <Copy className="w-3 h-3" /> {t("lint.duplicateGroups")}
                   </h4>
                   <div className="mt-2 flex flex-col gap-1.5 text-[11px]">
                     {report.summary.duplicateGroups.slice(0, 4).map((g) => (
                       <div key={g.contentHash} className="p-2 rounded bg-vx-surface border border-vx-line">
                         <div className="vx-mono text-vx-warn">
-                          {g.paths.length} 份相同 · 浪费 {formatBytes(g.wastedBytes)}
+                          {t("lint.duplicateGroupMeta", {
+                            count: g.paths.length,
+                            size: formatBytes(g.wastedBytes),
+                          })}
                         </div>
                         <div className="vx-mono text-vx-ink-muted truncate mt-0.5">
                           {g.paths.join(" / ")}

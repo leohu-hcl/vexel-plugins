@@ -1,11 +1,16 @@
 {
   "id": "vexel.tools.canvas",
   "name": "画布专业工具套件（九宫格 / 返修标注）",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "apiVersion": "1.0",
   "tier": "external_esm",
-  "author": "Vexel Official",
+  "author": "Vexel",
   "description": "可插拔悬浮 HUD 画布工具：交互式洋红九宫格切线（支持对称/智能识别/实时拉伸/Unity 参数复制）与红框图钉/箭头返修标注合成导出。",
+  "locales": {
+    "default": "zh-CN",
+    "supported": ["zh-CN", "en"],
+    "dir": "locales"
+  },
   "frontend": {
     "entry": "frontend/index.mjs",
     "style": "frontend/style.css"
@@ -17,7 +22,7 @@
     "clipboard:write",
     "ui:toast"
   ],
-  "tags": ["Tier 1 ESM", "Official", "9-Slice / Annotation"],
+  "tags": ["Tier 1 ESM", "9-Slice / Annotation"],
   "contributes": {
     "canvasTools": [
       { "id": "nine-slice", "title": "九宫格", "shortcut": "9" },

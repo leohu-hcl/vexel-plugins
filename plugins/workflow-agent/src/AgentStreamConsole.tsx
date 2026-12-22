@@ -1,20 +1,25 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Button, StatusPill } from "@vexel/ui-kit";
+import { usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type { AgentIcons, AgentStreamEvent } from "./types";
 
 export function AgentStreamConsole({
+  ctx,
   icons,
   events,
   running,
   onCancel,
   onClear,
 }: {
+  ctx: any;
   icons: AgentIcons;
   events: AgentStreamEvent[];
   running: boolean;
   onCancel: () => void;
   onClear: () => void;
 }) {
+  const { t, locale, formatDate } = usePluginI18n(ctx, zhFallback);
   const Square = icons.Square;
   const Terminal = icons.Terminal;
   const Trash2 = icons.Trash2;
@@ -24,25 +29,33 @@ export function AgentStreamConsole({
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [events.length]);
 
-  const merged: { kind: string; text: string; time: string }[] = [];
-  for (const ev of events) {
-    const time = new Date(ev.timestampMs).toLocaleTimeString();
-    const prev = merged[merged.length - 1];
-    if (ev.kind === "text_delta" && prev && prev.kind === "text_delta") {
-      prev.text += ev.text;
-    } else {
-      merged.push({ kind: ev.kind, text: ev.text, time });
+  const merged = useMemo(() => {
+    const out: { kind: string; text: string; time: string }[] = [];
+    for (const ev of events) {
+      const time = formatDate(ev.timestampMs, {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      });
+      const prev = out[out.length - 1];
+      if (ev.kind === "text_delta" && prev && prev.kind === "text_delta") {
+        prev.text += ev.text;
+      } else {
+        out.push({ kind: ev.kind, text: ev.text, time });
+      }
     }
-  }
+    return out;
+  }, [events, locale, formatDate]);
 
   return (
     <div className="rounded-[8px] border border-vx-line bg-vx-rail overflow-hidden flex flex-col">
       <div className="px-3.5 py-2 border-b border-vx-line flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {Terminal && <Terminal className="w-3.5 h-3.5 text-vx-studio" />}
-          <span className="text-[12px] font-medium text-vx-ink">AI Agent 实时流监控台</span>
+          <span className="text-[12px] font-medium text-vx-ink">{t("console.title")}</span>
           <StatusPill tone={running ? "pending" : "neutral"}>
-            {running ? "推理执行中…" : "空闲"}
+            {running ? t("console.statusRunning") : t("console.statusIdle")}
           </StatusPill>
         </div>
         <div className="flex items-center gap-1.5">
@@ -53,7 +66,7 @@ export function AgentStreamConsole({
               icon={Square ? <Square className="w-3 h-3" /> : undefined}
               onClick={onCancel}
             >
-              中止进程
+              {t("console.cancelBtn")}
             </Button>
           )}
           <Button
@@ -63,16 +76,14 @@ export function AgentStreamConsole({
             icon={Trash2 ? <Trash2 className="w-3 h-3" /> : undefined}
             onClick={onClear}
           >
-            清空
+            {t("console.clearBtn")}
           </Button>
         </div>
       </div>
 
       <div className="vx-agent-console-body overflow-y-auto bg-vx-ground p-3 vx-mono text-[11px] flex flex-col gap-1">
         {merged.length === 0 ? (
-          <div className="text-vx-ink-muted">
-            等待启动审图任务。支持实时捕获 agy / Claude Code / Codex 工具调用、流式文本与 Token 消耗。
-          </div>
+          <div className="text-vx-ink-muted">{t("console.emptyHint")}</div>
         ) : (
           merged.map((line, i) => {
             const color =

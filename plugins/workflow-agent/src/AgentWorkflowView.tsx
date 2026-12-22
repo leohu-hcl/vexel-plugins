@@ -8,6 +8,8 @@ import {
   StatusPill,
   ViewHeader,
 } from "@vexel/ui-kit";
+import { pluginT, usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import { maybeAutoWriteback, prepareAssetTargetPayload, runAsyncAgentJob } from "./agentClient";
 import { AgentSettingsBar } from "./AgentSettingsBar";
 import { AgentStreamConsole } from "./AgentStreamConsole";
@@ -29,10 +31,10 @@ const DEFAULT_CFG: AgentGlobalConfig = {
   profiles: {},
 };
 
-const VERDICT_META: Record<AgentVerdict, { label: string; tone: "approved" | "pending" | "rejected" }> = {
-  approve: { label: "建议放行", tone: "approved" },
-  needs_review: { label: "需人工复核", tone: "pending" },
-  reject: { label: "建议返修", tone: "rejected" },
+const VERDICT_TONES: Record<AgentVerdict, "approved" | "pending" | "rejected"> = {
+  approve: "approved",
+  needs_review: "pending",
+  reject: "rejected",
 };
 
 export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
@@ -46,6 +48,7 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
   const Trash2 = icons.Trash2;
 
   return function AgentWorkflowView({ workspace }: { workspace: any }) {
+    const { t, locale } = usePluginI18n(ctx, zhFallback);
     const [config, setConfig] = useState<AgentGlobalConfig>(DEFAULT_CFG);
     const [tools, setTools] = useState<AgentToolStatus[]>([]);
     const [events, setEvents] = useState<AgentStreamEvent[]>([]);
@@ -92,6 +95,23 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
       [workspaceEntries],
     );
 
+    const verdictLabels = useMemo<Record<AgentVerdict, string>>(
+      () => ({
+        approve: t("verdict.approve"),
+        needs_review: t("verdict.needs_review"),
+        reject: t("verdict.reject"),
+      }),
+      [locale, t],
+    );
+
+    const modeOptions = useMemo(
+      () => [
+        { value: "single" as const, label: t("workflow.modeSingle") },
+        { value: "directory" as const, label: t("workflow.modeDirectory") },
+      ],
+      [locale, t],
+    );
+
     const loadMeta = useCallback(async () => {
       try {
         const [cfg, det] = await Promise.all([
@@ -101,7 +121,10 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
         if (cfg) setConfig(cfg);
         if (Array.isArray(det)) setTools(det);
       } catch (err) {
-        ctx.host.toast("error", `初始化 AI Agent Sidecar 失败: ${String(err)}`);
+        ctx.host.toast(
+          "error",
+          pluginT(ctx, "workflow.toast.initFailed", { error: String(err) }, zhFallback),
+        );
       }
     }, []);
 
@@ -178,18 +201,18 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
         ctx.host.toast(
           "info",
           hasReviewView
-            ? "当前尚未选中任何资产，请先在画廊或审核门禁点击目标图片"
-            : "当前尚未选中任何资产，请先在画廊点击目标图片",
+            ? t("workflow.toast.noSelectionWithReview")
+            : t("workflow.toast.noSelection"),
         );
         return;
       }
       if (sel.assetRef.workspaceId !== activeWs.id) {
-        ctx.host.toast("info", "当前选中资产属于其他工作区，请先切换工作区");
+        ctx.host.toast("info", t("workflow.toast.wrongWorkspace"));
         return;
       }
       setAssetSearch("");
       setSelectedRelPath(sel.assetRef.relPath);
-      ctx.host.toast("success", `已锁定目标资产：${sel.assetRef.relPath}`);
+      ctx.host.toast("success", t("workflow.toast.assetLocked", { relPath: sel.assetRef.relPath }));
     };
 
     const dirOptions = useMemo(() => {
@@ -204,12 +227,12 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
     const handleSaveConfig = useCallback(async (next: AgentGlobalConfig) => {
       const saved = await ctx.host.call("rpc", "agent.setConfig", next);
       setConfig(saved);
-      ctx.host.toast("success", "AI Agent CLI 配置已保存");
+      ctx.host.toast("success", pluginT(ctx, "workflow.toast.configSaved", undefined, zhFallback));
     }, []);
 
     const handleRunSingle = async () => {
       if (!activeWs || !selectedRelPath) {
-        ctx.host.toast("error", "请先选择要审阅的目标资产");
+        ctx.host.toast("error", t("workflow.toast.selectAssetFirst"));
         return;
       }
       const runId = `single-${Date.now()}`;
@@ -249,10 +272,21 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
         );
         ctx.host.toast(
           "success",
-          `AI 审图完成：${VERDICT_META[rec.verdict].label} (${rec.durationMs}ms)${wroteBack ? " · 已自动回写门禁" : ""}`,
+          pluginT(
+            ctx,
+            wroteBack ? "workflow.toast.singleDoneWriteback" : "workflow.toast.singleDone",
+            {
+              verdict: pluginT(ctx, `verdict.${rec.verdict}`, undefined, zhFallback),
+              durationMs: rec.durationMs,
+            },
+            zhFallback,
+          ),
         );
       } catch (err) {
-        ctx.host.toast("error", `AI 单图审阅失败: ${String(err)}`);
+        ctx.host.toast(
+          "error",
+          pluginT(ctx, "workflow.toast.singleFailed", { error: String(err) }, zhFallback),
+        );
       } finally {
         setRunningRunId(null);
       }
@@ -272,7 +306,7 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
           return !cleanPrefix || rel === cleanPrefix || rel.startsWith(`${cleanPrefix}/`);
         });
         if (matched.length === 0) {
-          throw new Error("所选目录前缀下没有匹配资产");
+          throw new Error(pluginT(ctx, "workflow.errors.noMatchedDirAssets", undefined, zhFallback));
         }
         const targets = [];
         for (let i = 0; i < matched.length; i++) {
@@ -297,9 +331,20 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
           (batch) => setEvents((prev) => [...prev.slice(-300), ...batch]),
         );
         setDirReviews((prev) => [rec, ...prev]);
-        ctx.host.toast("success", `整包目录联合审核完成：${VERDICT_META[rec.verdict].label}`);
+        ctx.host.toast(
+          "success",
+          pluginT(
+            ctx,
+            "workflow.toast.dirDone",
+            { verdict: pluginT(ctx, `verdict.${rec.verdict}`, undefined, zhFallback) },
+            zhFallback,
+          ),
+        );
       } catch (err) {
-        ctx.host.toast("error", `目录联合审核失败: ${String(err)}`);
+        ctx.host.toast(
+          "error",
+          pluginT(ctx, "workflow.toast.dirFailed", { error: String(err) }, zhFallback),
+        );
       } finally {
         setRunningRunId(null);
       }
@@ -308,9 +353,12 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
     const handleCancel = async () => {
       try {
         await ctx.host.call("rpc", "agent.cancel", { runId: runningRunId ?? "*" });
-        ctx.host.toast("info", "已发送中止信号给 Agent CLI");
+        ctx.host.toast("info", pluginT(ctx, "workflow.toast.cancelSent", undefined, zhFallback));
       } catch (err) {
-        ctx.host.toast("error", `中止失败: ${String(err)}`);
+        ctx.host.toast(
+          "error",
+          pluginT(ctx, "workflow.toast.cancelFailed", { error: String(err) }, zhFallback),
+        );
       }
     };
 
@@ -320,9 +368,12 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
         await ctx.host.call("rpc", "agent.clearHistory", { workspaceId: activeWs.id });
         setItemReviews([]);
         setDirReviews([]);
-        ctx.host.toast("info", "已清空当前工作区的 AI 审图历史记录");
+        ctx.host.toast("info", pluginT(ctx, "workflow.toast.historyCleared", undefined, zhFallback));
       } catch (err) {
-        ctx.host.toast("error", `清空记录失败: ${String(err)}`);
+        ctx.host.toast(
+          "error",
+          pluginT(ctx, "workflow.toast.clearHistoryFailed", { error: String(err) }, zhFallback),
+        );
       }
     };
 
@@ -344,12 +395,21 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
           actor: "agent",
         });
         if (handled) {
-          ctx.host.toast("success", `已将 AI 结论回写至审核门禁：${rec.relPath}`);
+          ctx.host.toast(
+            "success",
+            pluginT(ctx, "workflow.toast.writebackSuccess", { relPath: rec.relPath }, zhFallback),
+          );
         } else {
-          ctx.host.toast("info", "当前未启用审核门禁插件，无法回写");
+          ctx.host.toast(
+            "info",
+            pluginT(ctx, "workflow.toast.writebackUnavailable", undefined, zhFallback),
+          );
         }
       } catch (err) {
-        ctx.host.toast("error", `回写失败: ${String(err)}`);
+        ctx.host.toast(
+          "error",
+          pluginT(ctx, "workflow.toast.writebackFailed", { error: String(err) }, zhFallback),
+        );
       }
     };
 
@@ -360,7 +420,7 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
             <>
               {Bot && <Bot className="w-4 h-4 text-vx-studio shrink-0" />}
               <span className="text-[12.5px] font-semibold text-vx-ink truncate">
-                AI 联合审图
+                {t("workflow.headerTitle")}
               </span>
               <span className="vx-mono text-[10px] px-1.5 py-0.5 rounded-[4px] border border-vx-line text-vx-ink-muted">
                 Sidecar v2.1
@@ -371,10 +431,7 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
             <SegmentedControl
               value={mode}
               onChange={setMode}
-              options={[
-                { value: "single", label: "单图精审" },
-                { value: "directory", label: "目录联合审" },
-              ]}
+              options={modeOptions}
             />
           }
         />
@@ -393,7 +450,7 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
 
           {!activeWs ? (
             <div className="rounded-[8px] border border-vx-line bg-vx-rail p-6 text-center text-[12px] text-vx-ink-muted">
-              请先打开任意本地或 NAS 工作区，即可对单张切图或整个子目录发起 AI 联合审图。
+              {t("workflow.noWorkspace")}
             </div>
           ) : (
             <div className="rounded-[8px] border border-vx-line bg-vx-rail p-4 flex flex-col gap-3">
@@ -417,7 +474,7 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
                             if (firstHit) setSelectedRelPath(firstHit);
                           }
                         }}
-                        placeholder="搜索文件名过滤…"
+                        placeholder={t("workflow.searchPlaceholder")}
                         className="pl-7 w-[190px]"
                       />
                     </div>
@@ -430,7 +487,9 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
                     >
                       {filteredAssets.options.length === 0 && (
                         <option value="">
-                          {workspaceAssets.length === 0 ? "当前工作区暂无资产" : "无匹配资产"}
+                          {workspaceAssets.length === 0
+                            ? t("workflow.emptyWorkspaceAssets")
+                            : t("workflow.noMatchingAssets")}
                         </option>
                       )}
                       {filteredAssets.options.map((p) => (
@@ -444,9 +503,9 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
                       variant="secondary"
                       icon={Crosshair ? <Crosshair className="w-3.5 h-3.5" /> : undefined}
                       onClick={handleUseSelectedAsset}
-                      title="同步画廊或审核页当前选中的资产"
+                      title={t("workflow.followSelectionTitle")}
                     >
-                      跟随当前选中
+                      {t("workflow.followSelectionBtn")}
                     </Button>
                     <Button
                       size="sm"
@@ -455,12 +514,12 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
                       icon={Play ? <Play className="w-3.5 h-3.5" /> : undefined}
                       onClick={() => void handleRunSingle()}
                     >
-                      启动单图 AI 审阅
+                      {t("workflow.startSingleBtn")}
                     </Button>
                   </div>
                   {filteredAssets.total > 200 && (
                     <div className="text-[10.5px] vx-mono text-vx-ink-muted">
-                      匹配 {filteredAssets.total} 项（下拉仅渲染前 200 项，请输入左侧关键词缩小范围，或点「跟随当前选中」）
+                      {t("workflow.dropdownCappedHint", { total: filteredAssets.total, limit: 200 })}
                     </div>
                   )}
                 </div>
@@ -471,18 +530,18 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
                     list="vexel-agent-dirs"
                     value={dirPrefix}
                     onChange={(e: any) => setDirPrefix(e.target.value)}
-                    placeholder="目录前缀（留空表示整个工作区根目录）"
+                    placeholder={t("workflow.dirPrefixPlaceholder")}
                     className="flex-1 min-w-[220px] vx-mono"
                   />
                   <datalist id="vexel-agent-dirs">
                     {dirOptions.map((d) => (
                       <option key={d} value={d}>
-                        {d || "(根目录)"}
+                        {d || t("workflow.rootDirOption")}
                       </option>
                     ))}
                   </datalist>
                   <NumericField
-                    prefix="最多图数"
+                    prefix={t("workflow.maxImagesPrefix")}
                     value={maxImages}
                     min={1}
                     max={24}
@@ -496,7 +555,7 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
                     icon={Play ? <Play className="w-3.5 h-3.5" /> : undefined}
                     onClick={() => void handleRunDirectory()}
                   >
-                    启动整包联合审核
+                    {t("workflow.startDirectoryBtn")}
                   </Button>
                 </div>
               )}
@@ -504,6 +563,7 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
           )}
 
           <AgentStreamConsole
+            ctx={ctx}
             icons={icons}
             events={events}
             running={Boolean(runningRunId)}
@@ -515,7 +575,7 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="rounded-[8px] border border-vx-line bg-vx-rail overflow-hidden flex flex-col">
                 <div className="px-3.5 py-2 border-b border-vx-line flex items-center justify-between gap-2 text-[12px] font-medium text-vx-ink">
-                  <span>单图 AI 审阅记录 ({itemReviews.length})</span>
+                  <span>{t("workflow.singleHistoryTitle", { count: itemReviews.length })}</span>
                   {(itemReviews.length > 0 || dirReviews.length > 0) && (
                     <Button
                       size="sm"
@@ -523,13 +583,15 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
                       icon={Trash2 ? <Trash2 className="w-3 h-3" /> : undefined}
                       onClick={() => void handleClearHistory()}
                     >
-                      清空历史
+                      {t("workflow.clearHistoryBtn")}
                     </Button>
                   )}
                 </div>
                 <div className="vx-agent-history-body overflow-y-auto divide-y divide-vx-line">
                   {itemReviews.length === 0 ? (
-                    <div className="p-4 text-[12px] text-vx-ink-muted text-center">暂无记录</div>
+                    <div className="p-4 text-[12px] text-vx-ink-muted text-center">
+                      {t("workflow.emptyHistory")}
+                    </div>
                   ) : (
                     itemReviews.map((rec) => (
                       <div key={rec.id} className="p-3 flex flex-col gap-1.5">
@@ -538,8 +600,8 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
                             {rec.relPath}
                           </span>
                           <div className="flex items-center gap-1.5 shrink-0">
-                            <StatusPill tone={VERDICT_META[rec.verdict].tone}>
-                              {VERDICT_META[rec.verdict].label}
+                            <StatusPill tone={VERDICT_TONES[rec.verdict]}>
+                              {verdictLabels[rec.verdict]}
                             </StatusPill>
                             <span className="vx-mono text-[10px] text-vx-ink-muted">
                               {rec.tool} · {(rec.durationMs / 1000).toFixed(1)}s
@@ -562,7 +624,7 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
                               icon={Check ? <Check className="w-3 h-3" /> : undefined}
                               onClick={() => void applyToReviewGate(rec)}
                             >
-                              采纳并回写审核门禁
+                              {t("workflow.applyToReviewGateBtn")}
                             </Button>
                           </div>
                         )}
@@ -574,20 +636,23 @@ export function makeAgentWorkflowView(ctx: any, icons: AgentIcons) {
 
               <div className="rounded-[8px] border border-vx-line bg-vx-rail overflow-hidden flex flex-col">
                 <div className="px-3.5 py-2 border-b border-vx-line text-[12px] font-medium text-vx-ink">
-                  目录联合审阅记录 ({dirReviews.length})
+                  {t("workflow.dirHistoryTitle", { count: dirReviews.length })}
                 </div>
                 <div className="vx-agent-history-body overflow-y-auto divide-y divide-vx-line">
                   {dirReviews.length === 0 ? (
-                    <div className="p-4 text-[12px] text-vx-ink-muted text-center">暂无记录</div>
+                    <div className="p-4 text-[12px] text-vx-ink-muted text-center">
+                      {t("workflow.emptyHistory")}
+                    </div>
                   ) : (
                     dirReviews.map((rec) => (
                       <div key={rec.id} className="p-3 flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="vx-mono text-[12px] text-vx-ink font-medium truncate">
-                            {rec.dirPrefix || "(工作区根目录)"} ({rec.assetCount} 项)
+                            {rec.dirPrefix || t("workflow.workspaceRootLabel")} (
+                            {t("workflow.assetCount", { count: rec.assetCount })})
                           </span>
-                          <StatusPill tone={VERDICT_META[rec.verdict].tone}>
-                            {VERDICT_META[rec.verdict].label}
+                          <StatusPill tone={VERDICT_TONES[rec.verdict]}>
+                            {verdictLabels[rec.verdict]}
                           </StatusPill>
                         </div>
                         <p className="text-[12px] text-vx-ink-soft">{rec.summary}</p>

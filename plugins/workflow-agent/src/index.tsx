@@ -1,3 +1,5 @@
+import { bindPluginText } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import { makeAgentInspectorPanel } from "./AgentInspectorPanel";
 import { makeAgentWorkflowView } from "./AgentWorkflowView";
 import type { AgentIcons } from "./types";
@@ -23,8 +25,8 @@ const workflowAgentPlugin = {
     const Bot = icons.Bot;
     ctx.registerActivityRail({
       id: "workflow-agent",
-      title: "AI 审图",
-      shortLabel: "AI",
+      title: bindPluginText(ctx, "view.title", zhFallback),
+      shortLabel: bindPluginText(ctx, "view.shortLabel", zhFallback),
       roles: ["agent"],
       handlesIntents: ["agent.openReview"],
       icon: Bot ? <Bot className="w-4 h-4" /> : <span className="vx-mono text-[10px] font-bold">AI</span>,
@@ -34,7 +36,7 @@ const workflowAgentPlugin = {
 
     ctx.registerInspectorPanel({
       id: "workflow-agent.inspect",
-      title: "AI 审图",
+      title: bindPluginText(ctx, "inspector.title", zhFallback),
       order: 30,
       when: (asset: any, workspace: any) => Boolean(asset && workspace),
       Component: makeAgentInspectorPanel(ctx, icons),
@@ -42,8 +44,8 @@ const workflowAgentPlugin = {
 
     ctx.registerCommand({
       id: "workflow-agent.open",
-      title: "打开 AI Agent 多 CLI 联合审图与流监控台",
-      category: "AI Agent",
+      title: bindPluginText(ctx, "command.open", zhFallback),
+      category: bindPluginText(ctx, "command.category", zhFallback),
       run: () => ctx.host.focusView("workflow-agent"),
     });
   },

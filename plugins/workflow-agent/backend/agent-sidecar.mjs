@@ -1523,6 +1523,8 @@ function handleMethod(method, params = {}) {
   }
 }
 
+let currentLocale = process.env.VEXEL_LOCALE || "zh-CN";
+
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on("line", (line) => {
   const trimmed = line.trim();
@@ -1534,6 +1536,13 @@ rl.on("line", (line) => {
     return;
   }
   const id = req.id;
+  if (id === undefined || id === null) {
+    if (req.method === "vexel/localeChanged" && typeof req.params?.locale === "string") {
+      currentLocale = req.params.locale;
+      process.env.VEXEL_LOCALE = currentLocale;
+    }
+    return;
+  }
   try {
     const result = handleMethod(req.method, req.params || {});
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");

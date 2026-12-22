@@ -1,6 +1,6 @@
 {
-  "name": "Vexel 官方插件源（leohu-hcl）",
+  "name": "Vexel 精选插件源（leohu-hcl）",
   "baseUrl": "https://leohu-hcl.github.io/vexel-plugins",
-  "description": "面向 Vexel 桌面端的官方外部 .vpkg 插件总仓与静态索引源，由 GitHub Actions 自动编译打包并发布到 GitHub Pages。",
+  "description": "面向 Vexel 桌面端的精选外部 .vpkg 插件库与静态索引源，由 GitHub Actions 自动编译打包并发布到 GitHub Pages。",
   "sourceOnlyPlugins": []
 }

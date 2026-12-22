@@ -1,24 +1,28 @@
 import { useEffect, useId, useState } from "react";
 import { AlertTriangle, Loader2, RotateCcw, Type } from "lucide-react";
 import { Button, Input, Slider, StatusPill, ViewHeader } from "@vexel/ui-kit";
-import type { ViewerProps } from "./types";
+import { usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
+import type { PluginContext, ViewerProps } from "./types";
 
-const DEFAULT_SPECIMEN = "敏捷的棕色狐狸跃过懒狗 · Vexel 美术资产工作台 0123456789 !@#$%^&*()";
 const RAMP_SIZES = [12, 14, 18, 24, 36, 48];
-const GLYPH_SET =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 ±×÷≠≤≥—·•「」【】￥$€%";
 
-export function FontViewer({ asset, streamUrl }: ViewerProps) {
+export function FontViewer({ ctx, asset, streamUrl }: ViewerProps & { ctx: PluginContext }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const familyName = `VexelPreviewFont_${uid}`;
 
+  const defaultSpecimen = t("font.defaultSpecimen");
+  const glyphSet = t("font.glyphSet");
+
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [sampleText, setSampleText] = useState(DEFAULT_SPECIMEN);
+  const [errorRaw, setErrorRaw] = useState<string | null>(null);
+  const [customSampleText, setCustomSampleText] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState(36);
   const [tracking, setTracking] = useState(0);
   const [darkPaper, setDarkPaper] = useState(true);
 
+  const sampleText = customSampleText ?? defaultSpecimen;
   const fontUrl = streamUrl("raw", asset.assetRef);
   const fileName = asset.assetRef.relPath.split("/").pop() ?? asset.assetRef.relPath;
 
@@ -26,7 +30,7 @@ export function FontViewer({ asset, streamUrl }: ViewerProps) {
     let alive = true;
     let face: FontFace | null = null;
     setLoading(true);
-    setError(null);
+    setErrorRaw(null);
 
     (async () => {
       try {
@@ -37,7 +41,7 @@ export function FontViewer({ asset, streamUrl }: ViewerProps) {
         setLoading(false);
       } catch (err) {
         if (alive) {
-          setError(`加载字体文件失败: ${String(err)}`);
+          setErrorRaw(String(err));
           setLoading(false);
         }
       }
@@ -63,15 +67,15 @@ export function FontViewer({ asset, streamUrl }: ViewerProps) {
           <>
             <Type className="w-4 h-4 text-vx-studio shrink-0" />
             <span className="text-[12.5px] font-medium text-vx-ink truncate">{fileName}</span>
-            <StatusPill tone={error ? "lint" : loading ? "pending" : "approved"}>
-              {error ? "加载失败" : loading ? "加载中" : "FontFace 就绪"}
+            <StatusPill tone={errorRaw ? "lint" : loading ? "pending" : "approved"}>
+              {errorRaw ? t("font.statusError") : loading ? t("font.statusLoading") : t("font.statusReady")}
             </StatusPill>
           </>
         }
         right={
           <div className="flex items-center gap-3 shrink-0 text-[11px] text-vx-ink-soft">
             <label className="inline-flex items-center gap-2">
-              <span>字号</span>
+              <span>{t("font.size")}</span>
               <Slider
                 min={14}
                 max={96}
@@ -83,7 +87,7 @@ export function FontViewer({ asset, streamUrl }: ViewerProps) {
             </label>
 
             <label className="inline-flex items-center gap-2">
-              <span>字距</span>
+              <span>{t("font.tracking")}</span>
               <Slider
                 min={-4}
                 max={16}
@@ -96,19 +100,19 @@ export function FontViewer({ asset, streamUrl }: ViewerProps) {
             </label>
 
             <Button size="sm" variant="secondary" onClick={() => setDarkPaper((v) => !v)}>
-              {darkPaper ? "切浅色底" : "切深色底"}
+              {darkPaper ? t("font.lightPaper") : t("font.darkPaper")}
             </Button>
             <Button
               size="sm"
               variant="ghost"
               icon={<RotateCcw className="w-3.5 h-3.5" />}
               onClick={() => {
-                setSampleText(DEFAULT_SPECIMEN);
+                setCustomSampleText(null);
                 setFontSize(36);
                 setTracking(0);
               }}
             >
-              重置
+              {t("font.reset")}
             </Button>
           </div>
         }
@@ -119,20 +123,20 @@ export function FontViewer({ asset, streamUrl }: ViewerProps) {
         <div className="max-w-4xl w-full mx-auto flex flex-col gap-4">
           <Input
             value={sampleText}
-            onChange={(e) => setSampleText(e.target.value)}
-            placeholder="输入任意中英文或数字实时试排..."
+            onChange={(e) => setCustomSampleText(e.target.value)}
+            placeholder={t("font.samplePlaceholder")}
             className="h-9 text-[12.5px]"
           />
 
           {loading ? (
             <div className="h-44 rounded-[8px] border border-vx-line bg-vx-surface flex items-center justify-center gap-2 text-[12px] text-vx-ink-soft">
               <Loader2 className="w-4 h-4 animate-spin text-vx-studio" />
-              <span>正在通过 FontFace 加载字形...</span>
+              <span>{t("font.loadingGlyphs")}</span>
             </div>
-          ) : error ? (
+          ) : errorRaw ? (
             <div className="h-44 rounded-[8px] border border-vx-danger/40 bg-vx-danger/10 flex flex-col items-center justify-center gap-2 p-4 text-center">
               <AlertTriangle className="w-5 h-5 text-vx-danger" />
-              <div className="text-[12px] text-vx-ink">{error}</div>
+              <div className="text-[12px] text-vx-ink">{t("font.loadFailed", { error: errorRaw })}</div>
             </div>
           ) : (
             <>
@@ -153,14 +157,14 @@ export function FontViewer({ asset, streamUrl }: ViewerProps) {
                   }}
                   className="break-words"
                 >
-                  {sampleText || DEFAULT_SPECIMEN}
+                  {sampleText || defaultSpecimen}
                 </div>
               </div>
 
               {/* Multi-size Waterfall Ramp */}
               <div className="rounded-[8px] border border-vx-line bg-vx-rail p-4 flex flex-col gap-3">
                 <div className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-vx-ink-muted">
-                  Size Waterfall
+                  {t("font.sizeWaterfall")}
                 </div>
                 {RAMP_SIZES.map((sz) => (
                   <div
@@ -178,7 +182,7 @@ export function FontViewer({ asset, streamUrl }: ViewerProps) {
                       }}
                       className="text-vx-ink truncate flex-1 select-text"
                     >
-                      {sampleText || DEFAULT_SPECIMEN}
+                      {sampleText || defaultSpecimen}
                     </div>
                   </div>
                 ))}
@@ -187,7 +191,7 @@ export function FontViewer({ asset, streamUrl }: ViewerProps) {
               {/* Character Matrix */}
               <div className="rounded-[8px] border border-vx-line bg-vx-rail p-4 flex flex-col gap-2">
                 <div className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-vx-ink-muted">
-                  Character Set Preview
+                  {t("font.characterSet")}
                 </div>
                 <div
                   style={{
@@ -197,7 +201,7 @@ export function FontViewer({ asset, streamUrl }: ViewerProps) {
                   }}
                   className="text-vx-ink-soft tracking-wide break-words select-text"
                 >
-                  {GLYPH_SET}
+                  {glyphSet}
                 </div>
               </div>
             </>

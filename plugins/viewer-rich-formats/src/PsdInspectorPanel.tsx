@@ -10,6 +10,8 @@ import {
   Search,
 } from "lucide-react";
 import { Button, Input, InspectorSection, StatusPill } from "@vexel/ui-kit";
+import { pluginT, usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type { AssetEntry, InspectorPanelProps, PluginContext } from "./types";
 import type {
   LargeCacheProgressEvent,
@@ -35,6 +37,7 @@ export function PsdInspectorPanel({
   ctx,
   asset,
 }: InspectorPanelProps & { ctx: PluginContext }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const [info, setInfo] = useState<PsdInspectResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,7 +116,7 @@ export function PsdInspectorPanel({
         setInfo(res);
         initVisibilityFromInfo(res);
         if (forceFullDecode && !res.canToggleLayers) {
-          ctx.host.toast("info", "未能提取可交互的独立图层（可能为扁平 PSD 或包含暂不支持的图层块）");
+          ctx.host.toast("info", pluginT(ctx, "psd.noInteractiveLayers", undefined, zhFallback));
         }
       } catch (err) {
         if (seq !== reqSeqRef.current) return;
@@ -242,11 +245,19 @@ export function PsdInspectorPanel({
             relPath,
             revisionId: revId,
             url: ctx.host.assetUrl("raw", res.renderedAsset),
-            label: `图层实时合成 · ${visibleIndices.length}/${currentInfo.layers.length} 层`,
+            label: pluginT(
+              ctx,
+              "psd.compositeLabel",
+              { visible: visibleIndices.length, total: currentInfo.layers.length },
+              zhFallback,
+            ),
           });
         } catch (err) {
           if (seq !== renderSeqRef.current) return;
-          ctx.host.toast("error", `图层实时合成失败: ${String(err)}`);
+          ctx.host.toast(
+            "error",
+            pluginT(ctx, "psd.compositeFailed", { error: String(err) }, zhFallback),
+          );
         } finally {
           if (seq === renderSeqRef.current) {
             setRendering(false);
@@ -341,8 +352,13 @@ export function PsdInspectorPanel({
       ctx.host.toast(
         "success",
         res.status === "up_to_date"
-          ? "本地缓存已是最新，开始解析图层…"
-          : `已下载到本地缓存 (${formatBytes(res.entry.sizeBytes)})，正在解析图层…`,
+          ? pluginT(ctx, "psd.cacheUpToDate", undefined, zhFallback)
+          : pluginT(
+              ctx,
+              "psd.cacheDownloaded",
+              { size: formatBytes(res.entry.sizeBytes) },
+              zhFallback,
+            ),
       );
       if (nextKey !== prevKey) {
         // Let the identity useEffect trigger loadPsd(true) after its cleanup runs so reqSeqRef is never bumped mid-flight.
@@ -353,7 +369,7 @@ export function PsdInspectorPanel({
         await loadPsd(true, res.entry);
       }
     } catch (err) {
-      ctx.host.toast("error", `下载到本地缓存失败: ${String(err)}`);
+      ctx.host.toast("error", pluginT(ctx, "psd.cacheFailed", { error: String(err) }, zhFallback));
     } finally {
       transferIdRef.current = null;
       setCaching(false);
@@ -385,11 +401,14 @@ export function PsdInspectorPanel({
 
   return (
     <InspectorSection
-      title="PSD / PSB Layers"
+      title={t("psd.sectionTitle")}
       right={
         info ? (
           <span className="vx-mono text-[10px]">
-            {info.version === 2 ? "PSB" : "PSD"} · {info.layersParsed ? `${info.layerCount}层` : "头信息"}
+            {info.version === 2 ? "PSB" : "PSD"} ·{" "}
+            {info.layersParsed
+              ? t("psd.layerCountShort", { count: info.layerCount })
+              : t("psd.headerOnlyShort")}
           </span>
         ) : null
       }
@@ -397,32 +416,32 @@ export function PsdInspectorPanel({
       {loading && !caching ? (
         <div className="flex items-center gap-2 text-[11.5px] text-vx-ink-muted py-1">
           <Loader2 className="w-3.5 h-3.5 animate-spin text-vx-studio" />
-          <span>解析 PSD 文件头与图层...</span>
+          <span>{t("psd.parsing")}</span>
         </div>
       ) : error ? (
         <div className="flex flex-col gap-2 text-[11px] text-vx-danger">
           <div className="break-all">{error}</div>
           <Button size="sm" variant="secondary" onClick={() => void loadPsd(false)}>
-            重试解析
+            {t("psd.retryParse")}
           </Button>
         </div>
       ) : info ? (
         <div className="flex flex-col gap-2 text-[11.5px]">
           <div className="flex items-center justify-between text-vx-ink-soft">
-            <span>色彩空间</span>
+            <span>{t("psd.colorSpace")}</span>
             <span className="vx-mono text-vx-ink">
               {info.colorMode} {info.depth}-bit ({info.channels}ch)
             </span>
           </div>
 
           <div className="flex items-center justify-between text-vx-ink-soft">
-            <span>当前画布</span>
+            <span>{t("psd.currentCanvas")}</span>
             <StatusPill tone={isCustomMode ? "pending" : "approved"}>
               {isCustomMode
-                ? `自定义图层 (${visibleCount}/${info.layers.length})`
+                ? t("psd.canvasCustom", { visible: visibleCount, total: info.layers.length })
                 : info.previewSource === "composite" || info.previewSource === "embedded_thumb"
-                  ? "PS 合并图"
-                  : "仅头信息"}
+                  ? t("psd.canvasComposite")
+                  : t("psd.canvasHeaderOnly")}
             </StatusPill>
           </div>
 
@@ -432,7 +451,7 @@ export function PsdInspectorPanel({
               {needsCacheBeforeParse ? (
                 <div className="rounded-[6px] border border-vx-studio/30 bg-vx-ground p-2.5 flex flex-col gap-2">
                   <div className="text-[11px] text-vx-ink-soft leading-[16px]">
-                    解析图层列表与切换显隐需读取完整图层数据。建议先下载到本地大文件缓存（单槽覆盖，不产生历史冗余），避免跨网重复读取。
+                    {t("psd.cacheAdvice")}
                   </div>
                   {cacheProgress && (
                     <div className="flex flex-col gap-1">
@@ -464,10 +483,10 @@ export function PsdInspectorPanel({
                     onClick={() => void handleCacheAndParseLayers()}
                   >
                     {caching
-                      ? `下载中 ${(cacheProgress?.percent ?? 0).toFixed(0)}%…`
+                      ? t("psd.downloading", { percent: (cacheProgress?.percent ?? 0).toFixed(0) })
                       : cacheState === "stale"
-                        ? "更新本地缓存并解析图层"
-                        : "下载到本地缓存并解析图层"}
+                        ? t("psd.updateCacheAndParse")
+                        : t("psd.downloadCacheAndParse")}
                   </Button>
                   <button
                     type="button"
@@ -475,7 +494,7 @@ export function PsdInspectorPanel({
                     onClick={() => void loadPsd(true)}
                     className="text-[10.5px] text-vx-ink-muted hover:text-vx-ink underline cursor-pointer self-center disabled:opacity-40"
                   >
-                    跳过缓存，直接强制解析图层
+                    {t("psd.skipCacheForceParse")}
                   </button>
                 </div>
               ) : (
@@ -486,7 +505,7 @@ export function PsdInspectorPanel({
                   icon={<RefreshCw className="w-3 h-3 text-vx-studio" />}
                   onClick={() => void loadPsd(true)}
                 >
-                  强制解析完整图层列表（支持显隐）
+                  {t("psd.forceParseLayers")}
                 </Button>
               )}
             </div>
@@ -500,10 +519,10 @@ export function PsdInspectorPanel({
                   {rendering && <Loader2 className="w-3 h-3 animate-spin text-vx-studio" />}
                   <span>
                     {rendering
-                      ? "合成中…"
+                      ? t("psd.compositing")
                       : renderMeta && isCustomMode
                         ? `${renderMeta.durationMs}ms`
-                        : `可见 ${visibleCount}/${info.layers.length}`}
+                        : t("psd.visibleRatio", { visible: visibleCount, total: info.layers.length })}
                   </span>
                 </span>
                 <div className="flex items-center gap-1">
@@ -512,24 +531,24 @@ export function PsdInspectorPanel({
                     onClick={() => handleSetAllLayers(true)}
                     className="px-1.5 py-0.5 rounded-[4px] border border-vx-line bg-vx-ground text-vx-ink-soft hover:text-vx-ink hover:bg-white/[0.06] cursor-pointer"
                   >
-                    全显
+                    {t("psd.showAll")}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSetAllLayers(false)}
                     className="px-1.5 py-0.5 rounded-[4px] border border-vx-line bg-vx-ground text-vx-ink-soft hover:text-vx-ink hover:bg-white/[0.06] cursor-pointer"
                   >
-                    全隐
+                    {t("psd.hideAll")}
                   </button>
                   {isCustomMode && (
                     <button
                       type="button"
                       onClick={handleResetComposite}
-                      title="还原为 Photoshop 原始合并图"
+                      title={t("psd.resetTitle")}
                       className="px-1.5 py-0.5 rounded-[4px] border border-vx-guide/40 bg-vx-guide/15 text-[#ff8ab5] hover:bg-vx-guide/25 inline-flex items-center gap-0.5 cursor-pointer"
                     >
                       <RotateCcw className="w-2.5 h-2.5" />
-                      <span>还原</span>
+                      <span>{t("psd.reset")}</span>
                     </button>
                   )}
                 </div>
@@ -540,7 +559,7 @@ export function PsdInspectorPanel({
                 <Input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={`搜索 ${info.layerCount} 个图层或分组...`}
+                  placeholder={t("psd.searchPlaceholder", { count: info.layerCount })}
                   className="h-6 pl-7 text-[11px]"
                 />
               </div>
@@ -557,7 +576,7 @@ export function PsdInspectorPanel({
                   return (
                     <div
                       key={layer.index}
-                      title={`${groupTip}（点击切换显隐）`}
+                      title={t("psd.layerRowTitle", { name: groupTip })}
                       onClick={() => handleToggleLayer(layer.index)}
                       style={{ paddingLeft: `${4 + depth * 10}px` }}
                       className={`group min-h-[26px] pr-1.5 py-0.5 rounded-[4px] flex items-center justify-between gap-1.5 text-[11px] cursor-pointer select-none transition-colors ${
@@ -573,7 +592,7 @@ export function PsdInspectorPanel({
                             e.stopPropagation();
                             handleToggleLayer(layer.index);
                           }}
-                          title={isVis ? "点击隐藏此图层" : "点击显示此图层"}
+                          title={isVis ? t("psd.hideLayerTitle") : t("psd.showLayerTitle")}
                           className={`w-5 h-5 rounded-[4px] inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                             isVis
                               ? "text-vx-studio hover:bg-vx-studio/20"
@@ -584,7 +603,7 @@ export function PsdInspectorPanel({
                         </button>
                         {layer.clippingMask && (
                           <span
-                            title="剪切蒙版图层"
+                            title={t("psd.clippingMaskTitle")}
                             className="vx-mono text-[10px] text-vx-ink-muted shrink-0"
                           >
                             ↳
@@ -596,7 +615,7 @@ export function PsdInspectorPanel({
                               isVis ? "text-vx-ink" : "text-vx-ink-muted line-through"
                             }`}
                           >
-                            {layer.name || `(图层 #${layer.index + 1})`}
+                            {layer.name || t("psd.unnamedLayer", { index: layer.index + 1 })}
                           </span>
                           {layer.groupPath && layer.groupPath.length > 0 && (
                             <span className="truncate text-[9.5px] text-vx-ink-muted leading-tight">
@@ -613,7 +632,7 @@ export function PsdInspectorPanel({
                             e.stopPropagation();
                             handleSoloLayer(layer.index);
                           }}
-                          title={isSolo ? "退出独显并恢复之前状态" : "仅显示此图层 (Solo)"}
+                          title={isSolo ? t("psd.exitSoloTitle") : t("psd.soloTitle")}
                           className={`px-1 py-0.5 rounded-[3px] vx-mono text-[9px] leading-none cursor-pointer transition-opacity ${
                             isSolo
                               ? "bg-vx-studio text-vx-ink opacity-100"
@@ -634,19 +653,19 @@ export function PsdInspectorPanel({
 
               {info.layersTruncated && (
                 <div className="text-[10px] text-vx-ink-muted">
-                  注：图层总数超过 {info.layers.length}，仅展示前 {info.layers.length} 个图层。
+                  {t("psd.truncatedNote", { count: info.layers.length })}
                 </div>
               )}
               {isCustomMode && (
                 <div className="text-[10px] text-vx-ink-muted leading-[15px]">
-                  提示：分图层合成支持常规栅格混合模式与剪切蒙版；如包含复杂 PS 特效或调节图层，可点击「还原」对照原合并图。
+                  {t("psd.compositeTip")}
                 </div>
               )}
             </div>
           ) : info.layersParsed ? (
             <div className="flex items-center gap-1.5 text-[11px] text-vx-ink-muted pt-1">
               <Layers className="w-3 h-3" />
-              <span>当前 PSD 为单层扁平文件，无独立子图层</span>
+              <span>{t("psd.flatFileNote")}</span>
             </div>
           ) : null}
         </div>

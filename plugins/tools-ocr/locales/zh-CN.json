@@ -1,0 +1,55 @@
+{
+  "$manifest": {
+    "name": "本地离线 OCR 识字（PP-OCRv5 ONNX）",
+    "description": "独立 Rust ONNX Sidecar：离线运行 PP-OCRv5（Mobile / Server），支持透明图自适应垫底、大图滑窗切片与 NMS 去重、画布文字框叠层一键复制。",
+    "tags": ["Tier 2 Sidecar", "Rust ONNX", "PP-OCRv5"],
+    "contributes": {
+      "canvasTools": {
+        "ocr": {
+          "title": "OCR识字"
+        }
+      },
+      "inspectorPanels": {
+        "ocr-panel": {
+          "title": "本地 OCR 识字"
+        }
+      }
+    }
+  },
+  "tool": {
+    "title": "OCR识字"
+  },
+  "panel": {
+    "title": "本地 OCR 识字"
+  },
+  "overlay": {
+    "boxTooltip": "{text} ({confidence}%) — 点击复制"
+  },
+  "inspector": {
+    "sectionTitle": "本地 OCR (O)",
+    "statusReady": "模型就绪",
+    "statusMissing": "缺 {count} 文件",
+    "variantLabel": "PP-OCRv5 规格",
+    "variantMobile": "Mobile (~21MB)",
+    "variantServer": "Server (~172MB)",
+    "downloadingBtn": "下载模型中...",
+    "downloadBtn": "一键下载离线模型",
+    "runningBtn": "ONNX 推理中...",
+    "recognizeBtn": "识别原图文字",
+    "resultSummary": "{count} 行 · {ms}ms",
+    "resultSummaryTiled": "{count} 行 · {ms}ms · 滑窗切片",
+    "copyAll": "复制全部",
+    "noTextDetected": "未检测到有效文字区域"
+  },
+  "toast": {
+    "copiedRecognized": "已复制识别文字：{text}",
+    "copiedLine": "已复制：{text}",
+    "copiedAll": "已复制全部 {count} 行文字",
+    "copyFailed": "复制失败: {error}",
+    "downloadingModels": "正在下载 PP-OCRv5 ({variant}) 离线模型...",
+    "modelsReady": "PP-OCRv5 离线模型下载就绪",
+    "downloadFailed": "模型下载失败: {error}",
+    "ocrComplete": "OCR 完成：识别 {count} 行文字 ({ms}ms)",
+    "ocrFailed": "OCR 识别失败: {error}"
+  }
+}

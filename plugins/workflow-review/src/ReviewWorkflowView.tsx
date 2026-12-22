@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ClipboardCheck } from "lucide-react";
 import { EmptyState, SegmentedControl, ViewHeader } from "@vexel/ui-kit";
+import { pluginT, usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type { PluginContext, WorkspaceConfig, WorkspaceReviewConfig } from "./types";
 import { callReviewRpc } from "./reviewClient";
 import { ReviewGateTab } from "./ReviewGateTab";
@@ -38,6 +40,7 @@ const DEFAULT_CONFIG: WorkspaceReviewConfig = {
 
 export function makeReviewWorkflowView(ctx: PluginContext) {
   return function ReviewWorkflowView({ workspace }: { workspace: WorkspaceConfig | null }) {
+    const { t } = usePluginI18n(ctx, zhFallback);
     const [tab, setTab] = useState<"gate" | "lint" | "sync">("gate");
     const [config, setConfig] = useState<WorkspaceReviewConfig>(DEFAULT_CONFIG);
     const [allWorkspaces, setAllWorkspaces] = useState<WorkspaceConfig[]>(() =>
@@ -88,7 +91,7 @@ export function makeReviewWorkflowView(ctx: PluginContext) {
           config: next,
         });
         setConfig(saved);
-        ctx.host.toast("success", "审核与同步配置已保存");
+        ctx.host.toast("success", pluginT(ctx, "workflow.configSaved", undefined, zhFallback));
       },
       [effectiveWorkspace?.id],
     );
@@ -97,8 +100,8 @@ export function makeReviewWorkflowView(ctx: PluginContext) {
       return (
         <EmptyState
           icon={<ClipboardCheck className="w-5 h-5" />}
-          title="审核门禁与交付管线"
-          description="请先在顶部或左侧打开任意本地或 NAS 工作区。无需启用快照，普通本地美术目录也可直接打标审核、规范体检与同步导出。"
+          title={t("workflow.emptyTitle")}
+          description={t("workflow.emptyDesc")}
         />
       );
     }
@@ -110,7 +113,7 @@ export function makeReviewWorkflowView(ctx: PluginContext) {
             <>
               <ClipboardCheck className="w-4 h-4 text-vx-studio shrink-0" />
               <span className="text-[12.5px] font-semibold text-vx-ink truncate">
-                审核门禁与交付
+                {t("workflow.headerTitle")}
               </span>
             </>
           }
@@ -119,9 +122,9 @@ export function makeReviewWorkflowView(ctx: PluginContext) {
               value={tab}
               onChange={setTab}
               options={[
-                { value: "gate", label: "门禁" },
-                { value: "lint", label: "切图体检" },
-                { value: "sync", label: "同步与报告" },
+                { value: "gate", label: t("workflow.tabGate") },
+                { value: "lint", label: t("workflow.tabLint") },
+                { value: "sync", label: t("workflow.tabSync") },
               ]}
             />
           }

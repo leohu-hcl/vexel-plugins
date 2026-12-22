@@ -147,6 +147,26 @@ if (fs.existsSync(frontendDir)) {
   }
 }
 
+const localesSubdir = String(manifest.locales?.dir || "locales").replace(/^\/+|\/+$/g, "");
+const localesDir = path.join(pluginDir, localesSubdir);
+if (fs.existsSync(localesDir) && fs.statSync(localesDir).isDirectory()) {
+  const stack = [localesDir];
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    for (const e of fs.readdirSync(cur, { withFileTypes: true })) {
+      const full = path.join(cur, e.name);
+      if (e.isDirectory()) stack.push(full);
+      else if (e.isFile()) {
+        files.push({
+          rel: path.relative(pluginDir, full).replace(/\\/g, "/"),
+          full,
+          executable: false,
+        });
+      }
+    }
+  }
+}
+
 files.push({
   rel: backendRel.replace(/\\/g, "/"),
   full: binaryPath,
@@ -168,7 +188,7 @@ const meta = {
   name: manifest.name,
   version: manifest.version,
   tier: manifest.tier,
-  author: manifest.author || "Vexel Official",
+  author: manifest.author || "Vexel",
   description: manifest.description || "",
   capabilities: manifest.capabilities || [],
   tags: Array.isArray(manifest.tags) ? manifest.tags : ["Tier 2 Sidecar"],

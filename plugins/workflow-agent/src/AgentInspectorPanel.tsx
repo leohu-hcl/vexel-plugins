@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, InspectorSection, StatusPill } from "@vexel/ui-kit";
+import { pluginT, usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import { maybeAutoWriteback, prepareAssetTargetPayload, runAsyncAgentJob } from "./agentClient";
 import type { AgentGlobalConfig, AgentIcons, AgentItemReviewRecord, AgentVerdict } from "./types";
 
-const VERDICT_META: Record<AgentVerdict, { label: string; tone: "approved" | "pending" | "rejected" }> = {
-  approve: { label: "AI 建议放行", tone: "approved" },
-  needs_review: { label: "AI 建议复核", tone: "pending" },
-  reject: { label: "AI 建议返修", tone: "rejected" },
+const VERDICT_TONES: Record<AgentVerdict, "approved" | "pending" | "rejected"> = {
+  approve: "approved",
+  needs_review: "pending",
+  reject: "rejected",
 };
 
 export function makeAgentInspectorPanel(ctx: any, icons: AgentIcons) {
@@ -14,8 +16,18 @@ export function makeAgentInspectorPanel(ctx: any, icons: AgentIcons) {
   const Play = icons.Play;
 
   return function AgentInspectorPanel({ workspace, asset }: { workspace: any; asset: any }) {
+    const { t, locale } = usePluginI18n(ctx, zhFallback);
     const [latest, setLatest] = useState<AgentItemReviewRecord | null>(null);
     const [running, setRunning] = useState(false);
+
+    const verdictLabels = useMemo<Record<AgentVerdict, string>>(
+      () => ({
+        approve: t("inspector.verdict.approve"),
+        needs_review: t("inspector.verdict.needs_review"),
+        reject: t("inspector.verdict.reject"),
+      }),
+      [locale, t],
+    );
 
     const workspaceId = workspace?.id ?? "";
     const relPath = asset?.assetRef?.relPath ?? "";
@@ -60,9 +72,20 @@ export function makeAgentInspectorPanel(ctx: any, icons: AgentIcons) {
         setLatest(rec);
         const hasReview = ctx.host.intents.canHandle("review.applyVerdict");
         await maybeAutoWriteback(ctx, workspace.id, rec, cfg.writebackMode, hasReview);
-        ctx.host.toast("success", `AI 审图完成：${VERDICT_META[rec.verdict].label}`);
+        ctx.host.toast(
+          "success",
+          pluginT(
+            ctx,
+            "inspector.toast.reviewDone",
+            { verdict: pluginT(ctx, `inspector.verdict.${rec.verdict}`, undefined, zhFallback) },
+            zhFallback,
+          ),
+        );
       } catch (err) {
-        ctx.host.toast("error", `AI 审图失败: ${String(err)}`);
+        ctx.host.toast(
+          "error",
+          pluginT(ctx, "inspector.toast.reviewFailed", { error: String(err) }, zhFallback),
+        );
       } finally {
         setRunning(false);
       }
@@ -70,11 +93,11 @@ export function makeAgentInspectorPanel(ctx: any, icons: AgentIcons) {
 
     return (
       <InspectorSection
-        title="AI 审图"
+        title={t("inspector.title")}
         right={
           latest ? (
-            <StatusPill tone={VERDICT_META[latest.verdict].tone}>
-              {VERDICT_META[latest.verdict].label}
+            <StatusPill tone={VERDICT_TONES[latest.verdict]}>
+              {verdictLabels[latest.verdict]}
             </StatusPill>
           ) : undefined
         }
@@ -95,7 +118,7 @@ export function makeAgentInspectorPanel(ctx: any, icons: AgentIcons) {
               </div>
             </>
           ) : (
-            <p className="text-[11px] text-vx-ink-muted">该资产尚无 AI 审图记录。</p>
+            <p className="text-[11px] text-vx-ink-muted">{t("inspector.empty")}</p>
           )}
           <div className="flex items-center gap-1.5">
             <Button
@@ -106,7 +129,7 @@ export function makeAgentInspectorPanel(ctx: any, icons: AgentIcons) {
               onClick={() => void handleQuickReview()}
               className="flex-1"
             >
-              {running ? "审阅中…" : "立即 AI 审图"}
+              {running ? t("inspector.reviewingBtn") : t("inspector.reviewNowBtn")}
             </Button>
             <Button
               size="sm"
@@ -114,7 +137,7 @@ export function makeAgentInspectorPanel(ctx: any, icons: AgentIcons) {
               icon={Bot ? <Bot className="w-3 h-3" /> : undefined}
               onClick={() => ctx.host.focusView("workflow-agent")}
             >
-              控制台
+              {t("inspector.consoleBtn")}
             </Button>
           </div>
         </div>

@@ -12,6 +12,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button, Checkbox, Input, Select, StatusPill } from "@vexel/ui-kit";
+import { pluginT, usePluginI18n } from "@vexel/plugin-i18n";
+import zhFallback from "../locales/zh-CN.json";
 import type {
   ExportSyncConfig,
   PluginContext,
@@ -38,6 +40,7 @@ export function SyncReportTab({
   config: WorkspaceReviewConfig;
   onSaveConfig: (next: WorkspaceReviewConfig) => Promise<void>;
 }) {
+  const { t } = usePluginI18n(ctx, zhFallback);
   const [syncCfg, setSyncCfg] = useState<ExportSyncConfig>(config.exportSync);
   const [webhookCfg, setWebhookCfg] = useState<WebhookConfig>(config.webhook);
   const [statusFilter, setStatusFilter] = useState("approved");
@@ -67,7 +70,9 @@ export function SyncReportTab({
   }, [loadLogs]);
 
   const pickTargetDir = async () => {
-    const dir = await ctx.host.pickFolder("选择目标 Unity / 游戏工程资产根目录");
+    const dir = await ctx.host.pickFolder(
+      pluginT(ctx, "sync.pickTargetDirTitle", undefined, zhFallback),
+    );
     if (dir) {
       setSyncCfg((c) => ({ ...c, targetRoot: dir }));
     }
@@ -90,9 +95,15 @@ export function SyncReportTab({
       });
       setPreview(res);
       setExecResult(null);
-      ctx.host.toast("info", `Dry-Run 预检完成：共 ${res.totalItems} 项待同步`);
+      ctx.host.toast(
+        "info",
+        pluginT(ctx, "sync.previewDoneToast", { count: res.totalItems }, zhFallback),
+      );
     } catch (err) {
-      ctx.host.toast("error", `预检失败: ${String(err)}`);
+      ctx.host.toast(
+        "error",
+        pluginT(ctx, "sync.previewFailedToast", { error: String(err) }, zhFallback),
+      );
     } finally {
       setBusy(false);
     }
@@ -114,11 +125,23 @@ export function SyncReportTab({
       setExecResult(res);
       ctx.host.toast(
         res.failedCount > 0 ? "error" : "success",
-        `同步完成：新增 ${res.exportedCount} · 覆盖 ${res.overwrittenCount} · .meta 更新 ${res.unityMetaUpdatedCount}`,
+        pluginT(
+          ctx,
+          "sync.execDoneToast",
+          {
+            exported: res.exportedCount,
+            overwritten: res.overwrittenCount,
+            meta: res.unityMetaUpdatedCount,
+          },
+          zhFallback,
+        ),
       );
       await loadLogs();
     } catch (err) {
-      ctx.host.toast("error", `执行同步失败: ${String(err)}`);
+      ctx.host.toast(
+        "error",
+        pluginT(ctx, "sync.execFailedToast", { error: String(err) }, zhFallback),
+      );
     } finally {
       setBusy(false);
     }
@@ -128,7 +151,7 @@ export function SyncReportTab({
     try {
       const ext = format === "html" ? "html" : "md";
       const outPath = await ctx.host.saveFile(
-        `导出 ${format.toUpperCase()} 审核报告`,
+        pluginT(ctx, "sync.exportReportDialogTitle", { format: format.toUpperCase() }, zhFallback),
         `${workspace.name}-review-report.${ext}`,
       );
       if (!outPath) return;
@@ -144,9 +167,20 @@ export function SyncReportTab({
         format,
         outPath,
       });
-      ctx.host.toast("success", `报告已导出（${res.itemCount} 项）→ ${res.savedPath}`);
+      ctx.host.toast(
+        "success",
+        pluginT(
+          ctx,
+          "sync.reportExportedToast",
+          { count: res.itemCount, path: res.savedPath ?? "" },
+          zhFallback,
+        ),
+      );
     } catch (err) {
-      ctx.host.toast("error", `导出报告失败: ${String(err)}`);
+      ctx.host.toast(
+        "error",
+        pluginT(ctx, "sync.reportExportFailedToast", { error: String(err) }, zhFallback),
+      );
     }
   };
 
@@ -157,16 +191,30 @@ export function SyncReportTab({
       const res = await callReviewRpc<WebhookSendResult>(ctx, "sendWebhook", {
         workspaceId: workspace.id,
         configOverride: webhookCfg,
-        title: `Vexel Webhook 连通性测试 — ${workspace.name}`,
-        markdown: `工作区 **${workspace.name}** Webhook 通道已就绪。`,
+        title: pluginT(ctx, "sync.webhookTestTitle", { name: workspace.name }, zhFallback),
+        markdown: pluginT(ctx, "sync.webhookTestBody", { name: workspace.name }, zhFallback),
       });
       if (res.ok) {
-        ctx.host.toast("success", `Webhook 测试成功 (HTTP ${res.statusCode})`);
+        ctx.host.toast(
+          "success",
+          pluginT(ctx, "sync.webhookSuccessToast", { code: res.statusCode }, zhFallback),
+        );
       } else {
-        ctx.host.toast("error", `Webhook 发送失败: ${res.error ?? `HTTP ${res.statusCode}`}`);
+        ctx.host.toast(
+          "error",
+          pluginT(
+            ctx,
+            "sync.webhookFailedToast",
+            { error: res.error ?? `HTTP ${res.statusCode}` },
+            zhFallback,
+          ),
+        );
       }
     } catch (err) {
-      ctx.host.toast("error", `Webhook 测试异常: ${String(err)}`);
+      ctx.host.toast(
+        "error",
+        pluginT(ctx, "sync.webhookErrorToast", { error: String(err) }, zhFallback),
+      );
     } finally {
       setBusy(false);
     }
@@ -178,21 +226,21 @@ export function SyncReportTab({
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h3 className="text-[13px] font-semibold text-vx-ink">
-              Unity / 游戏工程一键同步管线
+              {t("sync.pipelineHeading")}
             </h3>
             <p className="text-[11.5px] text-vx-ink-soft mt-0.5">
-              支持前缀路径映射、透明裁边、居中 4px 补齐、Unity `.meta` 九宫格无损回写与覆盖前自动备份。
+              {t("sync.pipelineDesc")}
             </p>
           </div>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" icon={<Save className="w-3.5 h-3.5" />} onClick={() => void handleSave()}>
-              保存配置
+              {t("sync.saveConfigBtn")}
             </Button>
             <Button size="sm" variant="secondary" disabled={busy} icon={<SearchCheck className="w-3.5 h-3.5" />} onClick={() => void handlePreview()}>
-              Dry-Run 预览
+              {t("sync.previewBtn")}
             </Button>
             <Button size="sm" variant="primary" disabled={busy} icon={<Play className="w-3.5 h-3.5" />} onClick={() => void handleExecute()}>
-              执行同步
+              {t("sync.executeBtn")}
             </Button>
           </div>
         </div>
@@ -201,32 +249,32 @@ export function SyncReportTab({
           <Input
             value={syncCfg.targetRoot}
             onChange={(e) => setSyncCfg((c) => ({ ...c, targetRoot: e.target.value }))}
-            placeholder="目标引擎资产根目录，例如 D:\Projects\MyGame\Assets\Art"
+            placeholder={t("sync.targetRootPlaceholder")}
             className="flex-1 vx-mono"
           />
           <Button size="sm" variant="secondary" icon={<FolderOpen className="w-3.5 h-3.5" />} onClick={() => void pickTargetDir()}>
-            选择目录
+            {t("sync.pickFolderBtn")}
           </Button>
           <Select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             wrapperClassName="shrink-0"
           >
-            <option value="approved">仅同步：已放行</option>
-            <option value="pending">仅同步：待审核</option>
-            <option value="synced">重新同步：已同步</option>
+            <option value="approved">{t("sync.filterApproved")}</option>
+            <option value="pending">{t("sync.filterPending")}</option>
+            <option value="synced">{t("sync.filterSynced")}</option>
           </Select>
         </div>
 
         <div className="flex flex-wrap gap-4">
           {(
             [
-              ["trimTransparent", "PNG 自动透明裁边"],
-              ["alignMultipleOf4", "居中补齐 4px 倍数"],
-              ["writeUnityMeta", "无损回写 Unity .meta 九宫格"],
-              ["backupBeforeOverwrite", "覆盖前自动备份"],
-              ["autoMarkSynced", "同步后自动回写「已同步」"],
-              ["flat", "扁平导出（忽略子目录）"],
+              ["trimTransparent", t("sync.optTrimTransparent")],
+              ["alignMultipleOf4", t("sync.optAlign4")],
+              ["writeUnityMeta", t("sync.optWriteUnityMeta")],
+              ["backupBeforeOverwrite", t("sync.optBackup")],
+              ["autoMarkSynced", t("sync.optAutoMarkSynced")],
+              ["flat", t("sync.optFlat")],
             ] as const
           ).map(([key, label]) => (
             <Checkbox
@@ -240,7 +288,7 @@ export function SyncReportTab({
 
         <div className="border-t border-vx-line pt-2.5 flex flex-col gap-2">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] text-vx-ink-muted">目录前缀映射规则（源相对路径前缀 → 工程相对路径前缀）</span>
+            <span className="text-[11px] text-vx-ink-muted">{t("sync.mappingsHeading")}</span>
             <Button
               size="sm"
               variant="ghost"
@@ -252,7 +300,7 @@ export function SyncReportTab({
                 }))
               }
             >
-              新增映射
+              {t("sync.addMappingBtn")}
             </Button>
           </div>
           {syncCfg.mappings.map((m, idx) => (
@@ -267,7 +315,7 @@ export function SyncReportTab({
                     ),
                   }))
                 }
-                placeholder="源前缀（如 ui/icons）"
+                placeholder={t("sync.sourcePrefixPlaceholder")}
                 className="flex-1 vx-mono"
               />
               <span className="text-vx-ink-muted">→</span>
@@ -281,7 +329,7 @@ export function SyncReportTab({
                     ),
                   }))
                 }
-                placeholder="目标前缀（如 Assets/UI/Icons）"
+                placeholder={t("sync.targetPrefixPlaceholder")}
                 className="flex-1 vx-mono"
               />
               <Button
@@ -303,10 +351,14 @@ export function SyncReportTab({
           <div className="rounded-[6px] border border-vx-line bg-vx-surface p-3 text-[11.5px] flex flex-col gap-2">
             <div className="flex items-center justify-between vx-mono">
               <span className="text-vx-ink font-medium">
-                Dry-Run 预览：共 {preview.totalItems} 项（新增 {preview.newCount} / 覆盖{" "}
-                {preview.overwriteCount} / .meta 回写 {preview.metaPatchCount}）
+                {t("sync.previewSummary", {
+                  total: preview.totalItems,
+                  added: preview.newCount,
+                  overwritten: preview.overwriteCount,
+                  meta: preview.metaPatchCount,
+                })}
               </span>
-              <StatusPill tone="pending">未写入磁盘</StatusPill>
+              <StatusPill tone="pending">{t("sync.notWrittenPill")}</StatusPill>
             </div>
             <div className="max-h-[150px] overflow-y-auto divide-y divide-vx-line">
               {preview.items.map((it) => (
@@ -315,7 +367,7 @@ export function SyncReportTab({
                     {it.relPath} → {it.targetRelPath}
                   </span>
                   <span className="text-vx-ink-muted shrink-0">
-                    {it.targetExists ? "覆盖" : "新增"}
+                    {it.targetExists ? t("sync.itemOverwrite") : t("sync.itemNew")}
                     {it.nineSlice ? ` · 9-Slice(${it.nineSlice.join(",")})` : ""}
                   </span>
                 </div>
@@ -327,12 +379,18 @@ export function SyncReportTab({
         {execResult && (
           <div className="rounded-[6px] border border-vx-ok/30 bg-vx-ok/5 p-3 text-[11.5px] vx-mono flex flex-col gap-1">
             <div className="text-vx-ink">
-              同步完成：新增 {execResult.exportedCount} · 覆盖 {execResult.overwrittenCount} · 相同跳过{" "}
-              {execResult.skippedIdenticalCount} · 失败 {execResult.failedCount} · Unity .meta 更新{" "}
-              {execResult.unityMetaUpdatedCount}
+              {t("sync.execSummary", {
+                exported: execResult.exportedCount,
+                overwritten: execResult.overwrittenCount,
+                skipped: execResult.skippedIdenticalCount,
+                failed: execResult.failedCount,
+                meta: execResult.unityMetaUpdatedCount,
+              })}
             </div>
             {execResult.backupDir && (
-              <div className="text-vx-ink-soft">覆盖前备份目录：{execResult.backupDir}</div>
+              <div className="text-vx-ink-soft">
+                {t("sync.backupDirLabel", { dir: execResult.backupDir })}
+              </div>
             )}
           </div>
         )}
@@ -340,10 +398,8 @@ export function SyncReportTab({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="rounded-[8px] border border-vx-line bg-vx-rail p-4 flex flex-col gap-3">
-          <h3 className="text-[13px] font-semibold text-vx-ink">独立变更与返修审核报告</h3>
-          <p className="text-[11.5px] text-vx-ink-soft">
-            生成零外部依赖的深色 HTML 交互报告或 Markdown 清单，可直接发给外包/策划/程序确认返修项。
-          </p>
+          <h3 className="text-[13px] font-semibold text-vx-ink">{t("sync.reportHeading")}</h3>
+          <p className="text-[11.5px] text-vx-ink-soft">{t("sync.reportDesc")}</p>
           <div className="flex items-center gap-2">
             <Button
               size="sm"
@@ -351,7 +407,7 @@ export function SyncReportTab({
               icon={<FileCode2 className="w-3.5 h-3.5" />}
               onClick={() => void handleExportReport("html")}
             >
-              导出独立 HTML 报告
+              {t("sync.exportHtmlBtn")}
             </Button>
             <Button
               size="sm"
@@ -359,12 +415,12 @@ export function SyncReportTab({
               icon={<FileText className="w-3.5 h-3.5" />}
               onClick={() => void handleExportReport("md")}
             >
-              导出 Markdown 清单
+              {t("sync.exportMdBtn")}
             </Button>
           </div>
           {logs.length > 0 && (
             <div className="border-t border-vx-line pt-2.5">
-              <div className="text-[11px] text-vx-ink-muted mb-1.5">最近同步记录</div>
+              <div className="text-[11px] text-vx-ink-muted mb-1.5">{t("sync.recentLogsHeading")}</div>
               <div className="flex flex-col gap-1 max-h-[120px] overflow-y-auto">
                 {logs.slice(0, 5).map((l) => (
                   <div key={l.id} className="flex items-center justify-between text-[11px] vx-mono text-vx-ink-soft">
@@ -383,12 +439,12 @@ export function SyncReportTab({
           <div className="flex items-center justify-between">
             <h3 className="text-[13px] font-semibold text-vx-ink flex items-center gap-1.5">
               <Bell className="w-4 h-4 text-vx-studio" />
-              Webhook 群机器人通知
+              {t("sync.webhookHeading")}
             </h3>
             <Checkbox
               checked={webhookCfg.enabled}
               onChange={(checked) => setWebhookCfg((w) => ({ ...w, enabled: checked }))}
-              label="同步后自动推送"
+              label={t("sync.webhookAutoSend")}
             />
           </div>
           <div className="flex items-center gap-2">
@@ -397,10 +453,10 @@ export function SyncReportTab({
               onChange={(e) => setWebhookCfg((w) => ({ ...w, kind: e.target.value as WebhookKind }))}
               wrapperClassName="shrink-0"
             >
-              <option value="feishu">飞书 / Lark</option>
-              <option value="we_com">企业微信</option>
-              <option value="ding_talk">钉钉</option>
-              <option value="generic">通用 JSON</option>
+              <option value="feishu">{t("sync.webhookFeishu")}</option>
+              <option value="we_com">{t("sync.webhookWeCom")}</option>
+              <option value="ding_talk">{t("sync.webhookDingTalk")}</option>
+              <option value="generic">{t("sync.webhookGeneric")}</option>
             </Select>
             <Input
               value={webhookCfg.url}
@@ -417,7 +473,7 @@ export function SyncReportTab({
               icon={<Send className="w-3.5 h-3.5" />}
               onClick={() => void handleTestWebhook()}
             >
-              发送测试通知
+              {t("sync.testWebhookBtn")}
             </Button>
           </div>
         </div>

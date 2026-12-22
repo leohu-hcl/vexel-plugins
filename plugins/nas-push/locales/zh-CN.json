@@ -1,0 +1,268 @@
+{
+  "$manifest": {
+    "name": "本地资产推送到 NAS",
+    "description": "多规则主从工作台 + 独立 JSON-RPC 2.0 Sidecar：支持多条「本地目录 → NAS/SMB」安全推送规则（含 1 本地推多目标/多子目录）、可写探活、三方基线冲突与远端领先检测、4 模式视觉 Diff、覆盖前本地备份与原子写防半图。",
+    "tags": ["Tier 2 Sidecar", "NAS 同步"],
+    "contributes": {
+      "activityRail": {
+        "nas-push": {
+          "title": "NAS 推送",
+          "shortLabel": "推送"
+        }
+      },
+      "assetActions": {
+        "nas-push.push-single": {
+          "title": "推送此文件到 NAS"
+        }
+      },
+      "commands": {
+        "nasPush.open": {
+          "title": "NAS 推送：打开本地推送工作台"
+        },
+        "nasPush.previewCurrent": {
+          "title": "NAS 推送：预检当前本地工作区变更"
+        }
+      }
+    }
+  },
+  "view": {
+    "title": "NAS 推送",
+    "shortLabel": "推送"
+  },
+  "toolbar": {
+    "pushToNas": "推送到 NAS"
+  },
+  "assetAction": {
+    "pushSingle": "推送此文件到 NAS"
+  },
+  "command": {
+    "open": "NAS 推送：打开多规则推送工作台",
+    "previewCurrent": "NAS 推送：预检当前本地工作区变更",
+    "category": "NAS 推送"
+  },
+  "common": {
+    "choose": "选择",
+    "cancel": "取消",
+    "refresh": "刷新",
+    "gotIt": "知道了",
+    "close": "关闭"
+  },
+  "planStatus": {
+    "added": "新增",
+    "modified": "安全更新",
+    "identical": "已一致",
+    "remote_ahead": "远端领先",
+    "conflict": "双方冲突",
+    "conflict_untracked": "同名冲突",
+    "remote_deleted_conflict": "远端已删",
+    "remote_only": "仅NAS存在"
+  },
+  "runStatus": {
+    "running": "执行中",
+    "completed": "已完成",
+    "partial_failed": "部分失败",
+    "cancelled": "已取消",
+    "interrupted": "异常中断"
+  },
+  "header": {
+    "title": "NAS 推送",
+    "versionBadge": "多规则 v2.2",
+    "tabPush": "预检与推送",
+    "tabHistory": "历史与备份"
+  },
+  "editor": {
+    "errLocalRequired": "请先选择或填写本地源目录",
+    "errTargetRequired": "请先选择或填写目标 NAS 共享目录",
+    "updatedToast": "规则「{name}」已更新",
+    "createdToast": "已新建推送规则「{name}」",
+    "titleEdit": "编辑 NAS 推送规则",
+    "titleCreate": "新建 NAS 推送规则",
+    "directionBadge": "本地 (L) → NAS (N)",
+    "nameLabel": "规则名称",
+    "resetAutoName": "恢复默认「{name}」",
+    "namePlaceholder": "留空将按「本地目录 → NAS目录」自动命名",
+    "localSectionTitle": "本地源目录（L）",
+    "customLocalOption": "自定义本地目录（不限工作区）",
+    "workspaceOption": "工作区：{name}",
+    "localPathPlaceholder": "例如 D:\\ArtWork\\UI_Assets",
+    "pickLocalTitle": "选择本地源目录",
+    "localLinkedHint": "已关联本地工作区：画廊顶部「推送到 NAS」和右键单文件推送将自动匹配此规则。",
+    "localCustomHint": "支持直接选任意本地磁盘文件夹；同一本地目录可建多条规则指向不同 NAS 路径。",
+    "targetSectionTitle": "目标 NAS / SMB 共享目录（N）",
+    "pickTargetTitle": "选择目标 NAS 目录",
+    "probingBtn": "探活中…",
+    "probeBtn": "可写探活",
+    "probeWritable": "可写 · {ms}ms",
+    "probeAncestorWritable": "祖先可写（首次推送自动建目录）· {ms}ms",
+    "probeNotWritable": "不可写",
+    "subpathLabel": "子目录过滤（可选）",
+    "subpathPlaceholder": "留空=整个本地目录，如 gacha",
+    "backupLabel": "覆盖前自动备份旧版到本地",
+    "hideAdvanced": "收起高级选项（备份目录与忽略规则）",
+    "showAdvanced": "展开高级选项（自定义备份目录与忽略规则）",
+    "customBackupLabel": "自定义本地备份目录（留空=默认：{dir}）",
+    "defaultBackupFallback": "插件 .data/backups",
+    "customBackupPlaceholder": "仅支持本地磁盘绝对路径",
+    "pickBackupTitle": "选择自定义本地备份目录",
+    "ignoreGlobsLabel": "自定义忽略 Glob（每行一条，留空使用默认忽略列表）",
+    "savingBtn": "保存中…",
+    "saveEditBtn": "保存修改",
+    "createRuleBtn": "创建规则"
+  },
+  "picker": {
+    "title": "选择目标推送规则",
+    "descForFile": "该本地目录配置了多条规则，请选择要将 {path} 推送到哪一条：",
+    "descForWorkspace": "该本地工作区配置了多条 NAS 推送规则，请选择要预检的目标规则：",
+    "createNewBtn": "+ 新建推送规则"
+  },
+  "sidebar": {
+    "heading": "推送规则",
+    "probeAllTitle": "检测全部规则的 NAS 可写状态",
+    "probingShort": "探活中",
+    "probeShort": "探活",
+    "newBtn": "新建",
+    "filterPlaceholder": "筛选规则名或路径…",
+    "emptyTitle": "尚未创建推送规则",
+    "emptyDesc": "支持多对「本地目录 → NAS」，同一目录也可推多个目标",
+    "createFirstBtn": "+ 新建第一条规则",
+    "noMatches": "没有匹配的规则",
+    "dotProbing": "正在探活…",
+    "dotWritable": "可写 ({ms}ms)",
+    "dotNotWritable": "不可写: {error}",
+    "dotConnectFailed": "连接失败",
+    "dotUnprobed": "尚未探活",
+    "noLocalBase": "未设本地目录",
+    "editRuleTitle": "编辑规则",
+    "editShort": "改",
+    "deleteRuleTitle": "删除规则",
+    "deleteShort": "删",
+    "unsetPath": "(未设置)",
+    "needLocalDir": "需编辑补充本地目录",
+    "lastRunSummary": "{time} · +{added} ~{updated}",
+    "lastRunSummaryFailed": "{time} · +{added} ~{updated} 败{failed}",
+    "neverPushed": "尚未推送",
+    "noBackupBadge": "无备份",
+    "galleryLinkedBadge": "画廊联动"
+  },
+  "plan": {
+    "filterAll": "全部",
+    "filterAdded": "新增",
+    "filterModified": "更新",
+    "filterAttention": "需关注",
+    "filterRemoteOnly": "远端独有",
+    "filterIdentical": "已一致",
+    "selectSafeBtn": "勾选安全项",
+    "clearSelectionBtn": "清空勾选",
+    "searchPlaceholder": "筛选相对路径…",
+    "scanModeLabel": "扫描口径：",
+    "scanModeStrict": "严格全量 SHA-256",
+    "scanModeFast": "快速元数据候选",
+    "scanModeFastHint": "（实际覆写前仍会核验远端 SHA-256，如需字节级预检请点「严格校验」）",
+    "skippedSymlinks": "已跳过符号链接/联接点 {count} 项",
+    "recoveredJournals": "已自动恢复遗留提交日志 {count} 项",
+    "noMatchingFiles": "当前筛选条件下没有文件",
+    "dirCaseBlocked": "目录大小写或本地碰撞阻断：{path}",
+    "fileCaseWarning": "仅文件名大小写不同：远端为 {path}（强推两步对齐）",
+    "remoteAheadWarning": "本地未修改，但同事在 NAS 上已更新该文件；强推将覆盖回旧版",
+    "remoteOnlyGuard": "V1 护栏：保留 NAS 文件不自动删除",
+    "newTarget": "新建",
+    "preparingCompare": "准备中…",
+    "visualDiffBtn": "视觉 Diff",
+    "metaDiffBtn": "元信息"
+  },
+  "history": {
+    "loadFailed": "读取推送历史失败: {error}",
+    "loadItemsFailed": "读取批次明细失败: {error}",
+    "cleanDoneToast": "清理完成：移除 {runs} 个批次（{size}）",
+    "cleanFailed": "清理备份失败: {error}",
+    "scopeCurrent": "当前规则",
+    "scopeAll": "全部规则",
+    "defaultBackupLabel": "默认本地备份：",
+    "defaultBackupStats": "{size} ({runs} 批次 / {files} 文件)",
+    "customBackupLabel": "自定义备份：",
+    "customBackupStats": "{size} ({runs} 批次)",
+    "cleanOld30Btn": "清理 30 天前",
+    "clearDefaultBtn": "清空默认备份",
+    "empty": "暂无推送历史记录",
+    "runStats": "+{added} ~{updated} 阻{blocked} 败{failed} · {size}",
+    "openBackupFailed": "打开备份目录失败: {error}",
+    "openBackupBtn": "打开备份",
+    "backupScopeCustom": "自定义外部",
+    "backupScopeDefault": "默认受控",
+    "backupDirLine": "备份批次（{scope}）：{dir}",
+    "itemBackedUp": "已备份",
+    "confirmClean30Title": "确认清理 30 天前默认备份",
+    "confirmCleanAllTitle": "确认清空全部默认备份",
+    "confirmCleanDesc": "仅清理默认备份目录下的受控批次，正在推送中的批次会自动跳过，自定义外部目录不受影响。",
+    "confirmCleanBtn": "确认清理"
+  },
+  "workbench": {
+    "loadRulesFailed": "读取推送规则失败: {error}",
+    "missingLocalRootToast": "该规则尚未设置本地源目录，请先点击「编辑规则」补充路径",
+    "previewFailed": "预检失败: {error}",
+    "setupRuleForWsToast": "请先为「{name}」配置一条目标 NAS 推送规则",
+    "setupRuleToast": "请先新建一条 NAS 推送规则",
+    "probeWritableToast": "「{name}」可写 ({ms}ms)",
+    "probeAncestorToast": "「{name}」祖先目录可写 ({ms}ms)",
+    "probeNotWritableFallback": "目标不可写",
+    "probeFailedToast": "探活失败: {error}",
+    "probeAllDoneToast": "全部探活完成：{ok} / {total} 条规则可写",
+    "initRunProgress": "初始化推送批次…",
+    "pushDoneToast": "推送结束：新增 {added} · 更新 {updated} · 阻断 {blocked} · 失败 {failed}",
+    "pushFailedToast": "执行推送失败: {error}",
+    "compareLeftLabel": "NAS 远端当前版本",
+    "compareRightLabel": "本地待推送版本",
+    "compareFailedToast": "准备对比失败: {error}",
+    "deletedRuleToast": "已删除规则「{name}」",
+    "deleteRuleFailedToast": "删除规则失败: {error}",
+    "cannotSwitchWhilePushing": "当前正在推送，请等待完成或取消后再切换规则",
+    "emptyNoRuleTitle": "还没有配置 NAS 推送规则",
+    "emptyNoRuleDesc": "可配置多条「本地目录 → NAS 共享目录」安全推送规则，不依赖顶部当前工作区；同一本地目录也可推送至多个 NAS 目标或子目录。",
+    "newRuleBtn": "新建推送规则",
+    "subpathPill": "子目录 /{path}",
+    "backupCustomPill": "覆盖前备份 · 自定义目录",
+    "backupAutoPill": "覆盖前自动备份",
+    "backupDisabledPill": "覆盖前备份已关闭",
+    "probeWritablePill": "可写 {ms}ms",
+    "probeAncestorPill": "祖先可写 {ms}ms",
+    "localUnset": "（未设置本地目录）",
+    "editRuleBtn": "编辑规则",
+    "previewingBtn": "预检中…",
+    "previewBtn": "预检变更",
+    "strictVerifyBtn": "严格校验",
+    "executePushBtn": "执行推送 ({count})",
+    "missingLocalBanner": "该规则关联的本地工作区已被移除，请点击「编辑规则」补充本地源目录路径。",
+    "fixLocalBtn": "去补充",
+    "probeFailedBanner": "探活失败：{error}",
+    "lastExecSummary": "上次推送 ({status})：新增 {added} · 更新 {updated} · 阻断 {blocked} · 失败 {failed} · {size} ({ms}ms)",
+    "commitGuarantee": "一致性级别：{level}",
+    "readyPreviewTitle": "准备预检「{name}」",
+    "readyPreviewDesc": "点击右上角「预检变更」查看三方基线差异、远端领先与冲突清单，确认勾选后再安全推送。",
+    "previewNowBtn": "立即预检变更",
+    "cancellingProgress": "正在中止（当前文件完成后停止）…",
+    "cancellingBtn": "正在中止…",
+    "footerSafetyHint": "默认不删除 NAS 文件 · 临时文件原子替换 · 覆盖前强制远端 SHA-256 校验",
+    "selectedFooter": "已选 {count} 项 · {size}"
+  },
+  "deleteModal": {
+    "title": "删除推送规则「{name}」",
+    "deletingBtn": "删除中…",
+    "confirmBtn": "确认删除",
+    "desc": "仅移除此推送规则配置，不会删除本地源目录、NAS 远端文件或已有本地备份批次。",
+    "clearBaseline": "同时清除该规则的三方同步基线记录"
+  },
+  "confirmPush": {
+    "title": "确认强制覆盖需关注文件",
+    "confirmBtn": "确认并执行推送",
+    "riskyCount": "当前勾选包含 {count} 个冲突/远端领先/大小写差异文件",
+    "remoteAheadWarn": "包含 {count} 个仅远端更新的文件，强制推送将把同事的最新版本回退为你的旧版。",
+    "backupOnInfo": "已开启覆盖前本地备份（根目录：{dir}）",
+    "backupOffWarn": "警告：当前已关闭本地备份，覆盖后旧版文件将不可恢复！",
+    "smbRaceNote": "裸 SMB 共享无服务端原子锁，若其他同事在重命名瞬间同时写入仍存在极窄竞态窗口，建议保持本地备份开启。"
+  },
+  "metaCompare": {
+    "title": "非视觉资产元信息对比 · {path}",
+    "localLine": "本地：{size} · {time} · {hash}",
+    "remoteLine": "远端：{size} · {time} · {hash}"
+  }
+}

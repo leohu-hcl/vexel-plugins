@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SIDECAR_RELEASE_TAG: sidecars-v2.1.0
+  SIDECAR_RELEASE_TAG: sidecars-v2.2.0
 
 jobs:
   build-native-sidecars:

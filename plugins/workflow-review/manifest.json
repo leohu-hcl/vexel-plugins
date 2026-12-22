@@ -1,10 +1,10 @@
 {
   "id": "vexel.workflow.review",
   "name": "审核门禁、切图体检与 Unity 同步",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "apiVersion": "1.0",
   "tier": "external_bridge",
-  "author": "Vexel Official",
+  "author": "Vexel",
   "description": "独立 Rust Sidecar 插件：提供键盘流审核门禁（J/K/A/R/S/Ctrl+Z）、7 项多线程切图体检与治理、独立 HTML/MD 交付报告、Unity 裁边/4px对齐/.meta 九宫格回写同步管线与群机器人 Webhook。",
   "frontend": {
     "entry": "frontend/index.mjs",
@@ -21,6 +21,11 @@
     "idleTimeoutSec": 300,
     "provides": ["review"]
   },
+  "locales": {
+    "default": "zh-CN",
+    "supported": ["zh-CN", "en"],
+    "dir": "locales"
+  },
   "activationEvents": ["onStartup"],
   "capabilities": [
     "assets:read",
@@ -33,7 +38,7 @@
     "process:sidecar",
     "ui:toast"
   ],
-  "tags": ["Tier 2 Sidecar", "Official", "Rust Native", "Review / Unity"],
+  "tags": ["Tier 2 Sidecar", "Rust Native", "Review / Unity"],
   "contributes": {
     "activityRail": [
       { "id": "workflow-review", "title": "审核门禁", "shortLabel": "审核", "order": 30 }
