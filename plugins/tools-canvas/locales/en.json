@@ -20,7 +20,9 @@
   },
   "panels": {
     "nineSlice": "9-Slice Guides",
-    "annotation": "Review Annotations"
+    "annotation": "Review Annotations",
+    "nineSliceEmptyHint": "Select an image or PSD asset to edit 9-slice guides and live stretch preview.",
+    "annotationEmptyHint": "Select an image or PSD asset to view or add review annotations."
   },
   "nineSlice": {
     "sectionTitle": "9-Slice (9)",

@@ -125,6 +125,7 @@
   },
   "inspector": {
     "title": "AI 审图",
+    "emptyHint": "请先在工作区中选中一项资产以查看历史 AI 审图结论或发起单图精审。",
     "verdict": {
       "approve": "AI 建议放行",
       "needs_review": "AI 建议复核",

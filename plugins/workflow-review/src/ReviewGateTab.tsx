@@ -21,6 +21,7 @@ import {
   Checkbox,
   Input,
   Kbd,
+  ResizablePane,
   SegmentedControl,
   Select,
   StatusPill,
@@ -246,9 +247,13 @@ const QueueRow = memo(function QueueRow({
 export function ReviewGateTab({
   ctx,
   workspace,
+  panelId,
+  isFocused,
 }: {
   ctx: PluginContext;
   workspace: WorkspaceConfig;
+  panelId?: string;
+  isFocused?: boolean;
 }) {
   const { t, locale, formatDate } = usePluginI18n(ctx, zhFallback);
   const hasSnapshots = Boolean(workspace.versionProvider);
@@ -682,10 +687,12 @@ export function ReviewGateTab({
     }
   }, [ctx, workspace.id, undoStack, applyLocalPatches]);
 
-  // Keyboard review workflow: J / K / A / R / S / Ctrl+Z (guarded when tab is hidden or dialog open)
+  // Keyboard review workflow: J / K / A / R / S / Ctrl+Z (isolated to focused panel)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!rootRef.current || rootRef.current.offsetParent === null) return;
+      if (isFocused === false) return;
+      if (ctx.host.layout && !ctx.host.layout.isPanelFocused(panelId ?? "workflow-review")) return;
       if (ctx.host.isOverlayOpen()) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       const inInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
@@ -717,7 +724,7 @@ export function ReviewGateTab({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [filteredItems.length, current, applyStatus, handleUndo]);
+  }, [filteredItems.length, current, applyStatus, handleUndo, isFocused, panelId, ctx]);
 
   const openInStage = useCallback(
     (item: ReviewQueueItem) => {
@@ -746,7 +753,7 @@ export function ReviewGateTab({
       setSelectedIdx(idx);
       const tr = (key: string, params?: Record<string, string | number>) =>
         pluginT(ctx, key, params, zhFallback);
-      ctx.host.showContextMenu(e.clientX, e.clientY, [
+      const entries = [
         { type: "header", label: item.relPath },
         {
           label: tr("gate.actionApprove"),
@@ -796,9 +803,20 @@ export function ReviewGateTab({
             }
           },
         },
-      ]);
+      ];
+      if (typeof ctx.host.showScopedContextMenu === "function") {
+        ctx.host.showScopedContextMenu(
+          "asset.item",
+          { workspace, asset: item.asset, reviewItem: item },
+          e.clientX,
+          e.clientY,
+          entries,
+        );
+      } else {
+        ctx.host.showContextMenu(e.clientX, e.clientY, entries);
+      }
     },
-    [ctx, applyStatus, openInStage],
+    [ctx, workspace, applyStatus, openInStage],
   );
 
   const stats = data?.stats;
@@ -1013,11 +1031,12 @@ export function ReviewGateTab({
 
       {/* Main split pane */}
       <div className="flex-1 min-h-0 flex">
-        {/* Left virtualized queue list */}
-        {queueOpen && (
-          <div className="w-[336px] shrink-0 border-r border-vx-line flex flex-col min-h-0 bg-vx-rail/45">
-            {/* Batch selection sub-header */}
-            <div className="px-2.5 py-1.5 border-b border-vx-line bg-vx-rail/50 flex items-center justify-between gap-2 shrink-0 text-[11px]">
+        {/* Left virtualized queue list (resizable) */}
+        {queueOpen && (() => {
+          const queueInner = (
+            <>
+              {/* Batch selection sub-header */}
+              <div className="px-2.5 py-1.5 border-b border-vx-line bg-vx-rail/50 flex items-center justify-between gap-2 shrink-0 text-[11px]">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -1123,8 +1142,25 @@ export function ReviewGateTab({
                 </div>
               )}
             </div>
-          </div>
-        )}
+            </>
+          );
+          return ResizablePane ? (
+            <ResizablePane
+              side="right"
+              defaultWidth={336}
+              minWidth={240}
+              maxWidth={540}
+              storageKey="vexel.pane.reviewGateQueue"
+              className="border-r border-vx-line min-h-0 bg-vx-rail/45"
+            >
+              {queueInner}
+            </ResizablePane>
+          ) : (
+            <div className="w-[336px] shrink-0 border-r border-vx-line flex flex-col min-h-0 bg-vx-rail/45">
+              {queueInner}
+            </div>
+          );
+        })()}
 
         {/* Right focus preview & keyboard gate controls */}
         <div className="flex-1 min-w-0 flex flex-col bg-vx-ground/90">

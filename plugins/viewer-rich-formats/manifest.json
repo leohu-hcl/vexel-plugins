@@ -1,7 +1,7 @@
 {
   "id": "vexel.viewer.rich-formats",
   "name": "多格式专业预览（PSD / 字体 / 序列帧 / 音视频 / 源码）",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "apiVersion": "1.0",
   "tier": "external_esm",
   "author": "Vexel",

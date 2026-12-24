@@ -101,8 +101,10 @@ const workflowReviewPlugin = {
     ctx.registerInspectorPanel({
       id: "workflow-review.gate",
       title: bindPluginText(ctx, "inspector.title", zhFallback),
+      icon: <ClipboardCheck className="w-3.5 h-3.5 text-vx-studio" />,
       order: 25,
       when: (asset: any, workspace: any) => Boolean(asset && workspace),
+      emptyHint: bindPluginText(ctx, "inspector.emptyHint", zhFallback),
       Component: makeReviewInspectorPanel(ctx),
     });
 
@@ -118,6 +120,16 @@ const workflowReviewPlugin = {
       id: "workflow-review.open",
       title: bindPluginText(ctx, "command.open", zhFallback),
       category: bindPluginText(ctx, "command.category", zhFallback),
+      run: () => ctx.host.focusView("workflow-review"),
+    });
+
+    ctx.registerMenuItem?.({
+      id: "workflow-review.menu.open",
+      menu: "plugins",
+      group: "workflow-review",
+      order: 30,
+      label: bindPluginText(ctx, "command.open", zhFallback),
+      icon: <ClipboardCheck className="w-3.5 h-3.5 text-vx-studio" />,
       run: () => ctx.host.focusView("workflow-review"),
     });
   },

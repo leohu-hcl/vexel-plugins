@@ -43,16 +43,20 @@ const toolsCanvasPlugin = {
     ctx.registerInspectorPanel({
       id: "nine-slice-panel",
       title: bindPluginText(ctx, "panels.nineSlice", zhFallback),
+      icon: <Grid3X3 className="w-3.5 h-3.5 text-[#ff8ab5]" />,
       order: 30,
       when: (asset: any) => asset?.kind === "image" || asset?.kind === "psd",
+      emptyHint: bindPluginText(ctx, "panels.nineSliceEmptyHint", zhFallback),
       Component: (props: any) => <NineSliceInspector {...props} ctx={ctx} />,
     });
 
     ctx.registerInspectorPanel({
       id: "annotation-panel",
       title: bindPluginText(ctx, "panels.annotation", zhFallback),
+      icon: <MapPin className="w-3.5 h-3.5 text-vx-danger" />,
       order: 40,
       when: (asset: any) => asset?.kind === "image" || asset?.kind === "psd",
+      emptyHint: bindPluginText(ctx, "panels.annotationEmptyHint", zhFallback),
       Component: (props: any) => <AnnotationInspector {...props} ctx={ctx} />,
     });
   },

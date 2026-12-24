@@ -1,4 +1,4 @@
-import { Film } from "lucide-react";
+import { Film, Layers } from "lucide-react";
 import { bindPluginText } from "@vexel/plugin-i18n";
 import zhFallback from "../locales/zh-CN.json";
 import type { CanvasToolOverlayProps, InspectorPanelProps, PluginContext, ViewerProps } from "./types";
@@ -57,8 +57,10 @@ const viewerRichFormatsPlugin = {
     ctx.registerInspectorPanel({
       id: "psd-layers",
       title: bindPluginText(ctx, "inspector.psdLayers", zhFallback),
+      icon: <Layers className="w-3.5 h-3.5 text-vx-studio" />,
       order: 20,
       when: (asset: any) => asset?.kind === "psd",
+      emptyHint: bindPluginText(ctx, "inspector.psdEmptyHint", zhFallback),
       Component: (props: InspectorPanelProps) => <PsdInspectorPanel {...props} ctx={ctx} />,
     });
 

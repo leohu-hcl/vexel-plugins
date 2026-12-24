@@ -1,7 +1,7 @@
 {
   "id": "vexel.workflow.agent",
   "name": "AI Agent 多 CLI 联合审图",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "apiVersion": "1.0",
   "tier": "external_bridge",
   "author": "Vexel",

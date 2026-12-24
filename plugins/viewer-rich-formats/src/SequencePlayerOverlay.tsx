@@ -207,10 +207,12 @@ export function SequencePlayerOverlay({
     return () => window.clearInterval(interval);
   }, [playing, fps, totalFrames, pingPong]);
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts (isolated to focused stage panel when multi-pane docking is active)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!canvasRef.current || canvasRef.current.offsetParent === null) return;
+      const layout = (ctx.host as any).layout;
+      if (layout && !layout.isPanelFocused("image-diff")) return;
       if (ctx.host.isOverlayOpen()) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "SELECT") return;

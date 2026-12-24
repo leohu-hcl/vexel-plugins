@@ -31,8 +31,10 @@ const toolsOcrPlugin = {
     ctx.registerInspectorPanel({
       id: "ocr-panel",
       title: bindPluginText(ctx, "panel.title", zhFallback),
+      icon: <ScanText className="w-3.5 h-3.5 text-vx-warn" />,
       order: 50,
       when: (asset: any) => asset?.kind === "image" || asset?.kind === "psd",
+      emptyHint: bindPluginText(ctx, "panel.emptyHint", zhFallback),
       Component: (props: any) => <OcrInspector {...props} ctx={ctx} />,
     });
   },

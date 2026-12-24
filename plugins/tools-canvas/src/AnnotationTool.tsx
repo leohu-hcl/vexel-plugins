@@ -447,7 +447,7 @@ export function AnnotationInspector({
               : t("annotation.hintPinRect")}
           </div>
         ) : (
-          <div className="flex flex-col gap-1 max-h-48 overflow-y-auto">
+          <div className="flex flex-col gap-1">
             {items.map((a) => (
               <div
                 key={a.id}

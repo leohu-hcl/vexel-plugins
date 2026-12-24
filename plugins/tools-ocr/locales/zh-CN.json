@@ -20,7 +20,8 @@
     "title": "OCR识字"
   },
   "panel": {
-    "title": "本地 OCR 识字"
+    "title": "本地 OCR 识字",
+    "emptyHint": "请选中任意图片或 PSD 资产以执行本地离线 PP-OCRv5 文字识别。"
   },
   "overlay": {
     "boxTooltip": "{text} ({confidence}%) — 点击复制"

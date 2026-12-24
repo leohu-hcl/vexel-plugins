@@ -20,7 +20,8 @@
     "title": "OCR Text"
   },
   "panel": {
-    "title": "Local OCR"
+    "title": "Local OCR",
+    "emptyHint": "Select an image or PSD asset to run offline PP-OCRv5 text recognition."
   },
   "overlay": {
     "boxTooltip": "{text} ({confidence}%) — Click to copy"

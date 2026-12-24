@@ -1,7 +1,7 @@
 {
   "id": "vexel.tools.diagnostics",
   "name": "L3 插件沙箱自检面板",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "apiVersion": "1.0",
   "tier": "external_esm",
   "author": "Vexel",

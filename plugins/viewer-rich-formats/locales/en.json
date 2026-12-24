@@ -25,7 +25,8 @@
     "text": "Text & Source"
   },
   "inspector": {
-    "psdLayers": "PSD / PSB Layers"
+    "psdLayers": "PSD / PSB Layers",
+    "psdEmptyHint": "Select a PSD or PSB file to inspect layers and live-toggle layer visibility."
   },
   "tools": {
     "sequencePlayer": "Sequence"

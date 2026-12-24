@@ -75,7 +75,7 @@ export function vexelSharedPlugin(options = {}) {
       export const {
         Button, Checkbox, ConfirmDialog, EmptyState, FloatingHud, HudButton, HudDivider,
         IconRailButton, Input, InspectorSection, Kbd, NumericField, PermissionDialog,
-        SegmentedControl, Select, Slider, StatusPill, Textarea, ViewHeader,
+        ResizablePane, SegmentedControl, Select, Slider, StatusPill, Textarea, ViewHeader,
         UiKitLocaleProvider, useUiKitMessages
       } = U;
     `,

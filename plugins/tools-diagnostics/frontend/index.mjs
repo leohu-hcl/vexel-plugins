@@ -215,5 +215,15 @@ export default {
         ctx.host.toast("success", i18n.t("toast.cmdKvOk"));
       },
     });
+
+    ctx.registerMenuItem?.({
+      id: "diagnostics.menu.open",
+      menu: "help",
+      group: "diagnostics",
+      order: 90,
+      label: i18n.bind("view.title"),
+      icon: Bug ? h(Bug, { className: "w-3.5 h-3.5 text-vx-ink-soft" }) : undefined,
+      run: () => ctx.host.focusView("diagnostics"),
+    });
   },
 };

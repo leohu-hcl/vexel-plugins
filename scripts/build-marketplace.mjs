@@ -517,6 +517,42 @@ fs.writeFileSync(
   "utf8",
 );
 
+// Also emit a sibling local-disk index using relative `packages/<file>.vpkg` paths
+// so developers can upgrade/install directly from `dist/` without pulling from GitHub Pages.
+const toLocalDownloadUrl = (url) => {
+  const prefix = `${baseUrl}/packages/`;
+  if (typeof url === "string" && url.startsWith(prefix)) {
+    const rel = `packages/${url.slice(prefix.length)}`;
+    if (fs.existsSync(path.join(DIST_DIR, rel))) {
+      return rel;
+    }
+  }
+  return url;
+};
+const localIndexObj = {
+  ...indexObj,
+  name: `${indexObj.name} (Local)`,
+  plugins: marketplacePlugins.map((p) => ({
+    ...p,
+    downloadUrl: toLocalDownloadUrl(p.downloadUrl),
+    ...(p.platformDownloads
+      ? {
+          platformDownloads: Object.fromEntries(
+            Object.entries(p.platformDownloads).map(([plat, info]) => [
+              plat,
+              { ...info, downloadUrl: toLocalDownloadUrl(info.downloadUrl) },
+            ]),
+          ),
+        }
+      : {}),
+  })),
+};
+fs.writeFileSync(
+  path.join(DIST_DIR, "marketplace-index.local.json"),
+  JSON.stringify(localIndexObj, null, 2) + "\n",
+  "utf8",
+);
+
 const indexUrl = `${baseUrl}/marketplace-index.json`;
 const pluginCards =
   marketplacePlugins.length === 0

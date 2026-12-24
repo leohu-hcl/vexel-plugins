@@ -53,6 +53,7 @@
   },
   "inspector": {
     "title": "审核门禁",
+    "emptyHint": "请先在工作区中选中一项资产以查看或更新其审核门禁状态与返修备注。",
     "notePlaceholder": "审核/返修备注或九宫格参数…",
     "approveBtn": "放行",
     "rejectBtn": "返修",

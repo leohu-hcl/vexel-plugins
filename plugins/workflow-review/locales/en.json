@@ -53,6 +53,7 @@
   },
   "inspector": {
     "title": "Review Gate",
+    "emptyHint": "Select an asset in a workspace to inspect or update its review gate status and rework notes.",
     "notePlaceholder": "Review/rework note or 9-slice specs…",
     "approveBtn": "Approve",
     "rejectBtn": "Reject",

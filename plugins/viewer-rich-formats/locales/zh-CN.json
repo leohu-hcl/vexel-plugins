@@ -25,7 +25,8 @@
     "text": "文本源码"
   },
   "inspector": {
-    "psdLayers": "PSD / PSB 图层"
+    "psdLayers": "PSD / PSB 图层",
+    "psdEmptyHint": "请选中任意 PSD 或 PSB 文件以查看图层结构并进行实时图层显隐合成。"
   },
   "tools": {
     "sequencePlayer": "序列帧"

@@ -1,7 +1,7 @@
 {
   "id": "vexel.viewer.spine",
   "name": "Spine 3.8–4.3 WebGL 骨骼动画播放器",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "apiVersion": "1.0",
   "tier": "external_esm",
   "author": "Vexel",

@@ -20,7 +20,9 @@
   },
   "panels": {
     "nineSlice": "九宫格切线",
-    "annotation": "返修标注"
+    "annotation": "返修标注",
+    "nineSliceEmptyHint": "请选中任意图片或 PSD 资产以配置九宫格切线与拉伸预览。",
+    "annotationEmptyHint": "请选中任意图片或 PSD 资产以查看或添加返修标注。"
   },
   "nineSlice": {
     "sectionTitle": "九宫格 (9)",

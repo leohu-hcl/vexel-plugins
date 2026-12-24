@@ -564,7 +564,7 @@ export function PsdInspectorPanel({
                 />
               </div>
 
-              <div className="max-h-72 overflow-y-auto rounded-[6px] border border-vx-line bg-vx-ground p-1 flex flex-col gap-0.5">
+              <div className="rounded-[6px] border border-vx-line bg-vx-ground p-1 flex flex-col gap-0.5">
                 {filteredLayers.map((layer) => {
                   const isVis = Boolean(visibleMap[layer.index]);
                   const isSolo = soloIdx === layer.index;

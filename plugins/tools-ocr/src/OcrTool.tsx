@@ -286,7 +286,7 @@ export function OcrInspector({
             {result.lines.length === 0 ? (
               <div className="text-[11px] text-vx-ink-muted">{t("inspector.noTextDetected")}</div>
             ) : (
-              <div className="max-h-56 overflow-y-auto rounded-[6px] border border-vx-line bg-vx-ground p-1 flex flex-col gap-0.5">
+              <div className="rounded-[6px] border border-vx-line bg-vx-ground p-1 flex flex-col gap-0.5">
                 {result.lines.map((line, idx) => (
                   <button
                     key={`${idx}-${line.text}`}

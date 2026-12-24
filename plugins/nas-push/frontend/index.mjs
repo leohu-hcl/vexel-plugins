@@ -7,6 +7,7 @@ const {
   ConfirmDialog,
   EmptyState,
   Input,
+  ResizablePane,
   SegmentedControl,
   Select,
   StatusPill,
@@ -1038,9 +1039,7 @@ function RuleSidebar({
     );
   }, [rules, filterText]);
 
-  return h(
-    "aside",
-    { className: "w-[272px] shrink-0 border-r border-vx-line bg-vx-rail flex flex-col min-h-0" },
+  const sidebarChildren = [
     h(
       "div",
       { className: "px-3 py-2.5 border-b border-vx-line flex items-center justify-between gap-2 shrink-0" },
@@ -1226,7 +1225,26 @@ function RuleSidebar({
               );
             }),
     ),
-  );
+  ];
+
+  return ResizablePane
+    ? h(
+        ResizablePane,
+        {
+          side: "right",
+          defaultWidth: 272,
+          minWidth: 200,
+          maxWidth: 460,
+          storageKey: "vexel.pane.nasPushRules",
+          className: "border-r border-vx-line bg-vx-rail",
+        },
+        ...sidebarChildren,
+      )
+    : h(
+        "aside",
+        { className: "w-[272px] shrink-0 border-r border-vx-line bg-vx-rail flex flex-col min-h-0" },
+        ...sidebarChildren,
+      );
 }
 
 // ---------------------------------------------------------------------------
@@ -2612,18 +2630,30 @@ export default {
       run: () => ctx.host.focusView("nas-push"),
     });
 
+    const runPreviewCurrent = async () => {
+      const wsId = ctx.host.workspaces.activeId();
+      if (!wsId) {
+        ctx.host.focusView("nas-push");
+        return;
+      }
+      await ctx.host.intents.invoke("nasPush.previewWorkspace", { workspaceId: wsId });
+    };
+
     ctx.registerCommand({
       id: "nasPush.previewCurrent",
       title: i18n.bind("command.previewCurrent"),
       category: i18n.bind("command.category"),
-      run: async () => {
-        const wsId = ctx.host.workspaces.activeId();
-        if (!wsId) {
-          ctx.host.focusView("nas-push");
-          return;
-        }
-        await ctx.host.intents.invoke("nasPush.previewWorkspace", { workspaceId: wsId });
-      },
+      run: runPreviewCurrent,
+    });
+
+    ctx.registerMenuItem?.({
+      id: "nasPush.menu.previewCurrent",
+      menu: "plugins",
+      group: "nas-push",
+      order: 40,
+      label: i18n.bind("command.previewCurrent"),
+      icon: iconEl,
+      run: runPreviewCurrent,
     });
   },
 };

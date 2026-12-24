@@ -37,8 +37,10 @@ const workflowAgentPlugin = {
     ctx.registerInspectorPanel({
       id: "workflow-agent.inspect",
       title: bindPluginText(ctx, "inspector.title", zhFallback),
+      icon: Bot ? <Bot className="w-3.5 h-3.5 text-vx-studio" /> : undefined,
       order: 30,
       when: (asset: any, workspace: any) => Boolean(asset && workspace),
+      emptyHint: bindPluginText(ctx, "inspector.emptyHint", zhFallback),
       Component: makeAgentInspectorPanel(ctx, icons),
     });
 
@@ -46,6 +48,16 @@ const workflowAgentPlugin = {
       id: "workflow-agent.open",
       title: bindPluginText(ctx, "command.open", zhFallback),
       category: bindPluginText(ctx, "command.category", zhFallback),
+      run: () => ctx.host.focusView("workflow-agent"),
+    });
+
+    ctx.registerMenuItem?.({
+      id: "workflow-agent.menu.open",
+      menu: "plugins",
+      group: "workflow-agent",
+      order: 35,
+      label: bindPluginText(ctx, "command.open", zhFallback),
+      icon: Bot ? <Bot className="w-3.5 h-3.5 text-vx-studio" /> : undefined,
       run: () => ctx.host.focusView("workflow-agent"),
     });
   },

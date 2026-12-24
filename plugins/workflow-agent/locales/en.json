@@ -129,6 +129,7 @@
   },
   "inspector": {
     "title": "AI Review",
+    "emptyHint": "Select an asset in a workspace to inspect AI review verdicts or launch a single-asset review.",
     "verdict": {
       "approve": "AI: Approve",
       "needs_review": "AI: Review",

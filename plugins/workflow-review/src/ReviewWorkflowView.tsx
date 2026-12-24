@@ -39,7 +39,15 @@ const DEFAULT_CONFIG: WorkspaceReviewConfig = {
 };
 
 export function makeReviewWorkflowView(ctx: PluginContext) {
-  return function ReviewWorkflowView({ workspace }: { workspace: WorkspaceConfig | null }) {
+  return function ReviewWorkflowView({
+    workspace,
+    panelId,
+    isFocused,
+  }: {
+    workspace: WorkspaceConfig | null;
+    panelId?: string;
+    isFocused?: boolean;
+  }) {
     const { t } = usePluginI18n(ctx, zhFallback);
     const [tab, setTab] = useState<"gate" | "lint" | "sync">("gate");
     const [config, setConfig] = useState<WorkspaceReviewConfig>(DEFAULT_CONFIG);
@@ -130,7 +138,14 @@ export function makeReviewWorkflowView(ctx: PluginContext) {
           }
         />
 
-        {tab === "gate" && <ReviewGateTab ctx={ctx} workspace={effectiveWorkspace} />}
+        {tab === "gate" && (
+          <ReviewGateTab
+            ctx={ctx}
+            workspace={effectiveWorkspace}
+            panelId={panelId}
+            isFocused={isFocused}
+          />
+        )}
         {tab === "lint" && (
           <LintGovernanceTab
             ctx={ctx}
