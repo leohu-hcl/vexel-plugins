@@ -1,0 +1,50 @@
+{
+  "id": "vexel.tools.lint",
+  "name": "切图体检与资产治理",
+  "version": "1.0.0-rc.1",
+  "prerelease": true,
+  "releaseNotes": "独立拆出的纯只读 Rust 多线程切图体检与资产治理插件，新增实时单图体检检视面板。",
+  "apiVersion": "1.0",
+  "tier": "external_bridge",
+  "author": "Vexel",
+  "description": "纯只读 Rust 多线程资产体检插件：提供 7 项静态规范扫描（体积、分辨率、偶数/4px 对齐、透明留白占比、非 ASCII 与非法字符、豁免 Glob）、健康分仪表盘、Top 大文件与重复哈希组治理，支持实时单图检视面板。",
+  "frontend": {
+    "entry": "frontend/index.mjs",
+    "style": "frontend/style.css"
+  },
+  "backend": {
+    "protocol": "jsonrpc-stdio",
+    "entry": {
+      "windows-x86_64": "backend/vexel-lint-sidecar.exe",
+      "macos-aarch64": "backend/vexel-lint-sidecar",
+      "macos-x86_64": "backend/vexel-lint-sidecar",
+      "linux-x86_64": "backend/vexel-lint-sidecar"
+    },
+    "idleTimeoutSec": 300,
+    "provides": ["lint"]
+  },
+  "locales": {
+    "default": "zh-CN",
+    "supported": ["zh-CN", "en"],
+    "dir": "locales"
+  },
+  "activationEvents": ["onStartup"],
+  "capabilities": [
+    "assets:read",
+    "fs:workspace-read",
+    "process:sidecar",
+    "ui:toast"
+  ],
+  "tags": ["Tier 2 Sidecar", "Rust Native", "Asset Lint"],
+  "contributes": {
+    "activityRail": [
+      { "id": "tools-lint", "title": "切图体检", "shortLabel": "体检", "order": 32 }
+    ],
+    "inspectorPanels": [
+      { "id": "tools-lint.asset", "title": "切图规范体检", "order": 28 }
+    ],
+    "commands": [
+      { "id": "tools-lint.open", "title": "打开切图体检与资产治理工作台" }
+    ]
+  }
+}

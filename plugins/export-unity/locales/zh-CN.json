@@ -1,0 +1,97 @@
+{
+  "$manifest": {
+    "name": "Unity 资产导出与同步管线",
+    "description": "独立 Rust Sidecar 同步管线：支持路径前缀映射、PNG 自动透明裁边与 4px 居中补齐、覆盖前本地备份、Unity .meta 九宫格无损回写与右键单文件导出；装有审核门禁、九宫格或群机器人插件时自动联动增强。",
+    "tags": ["Tier 2 Sidecar", "Rust 原生", "Unity 同步"],
+    "contributes": {
+      "activityRail": {
+        "export-unity": {
+          "title": "Unity 同步",
+          "shortLabel": "Unity"
+        }
+      },
+      "assetActions": {
+        "export-unity.sync-single": {
+          "title": "同步此资产到 Unity"
+        }
+      },
+      "settingsSections": {
+        "export-unity.storage": {
+          "title": "Unity 同步备份数据"
+        }
+      },
+      "commands": {
+        "export-unity.open": {
+          "title": "打开 Unity 资产导出与同步管线"
+        }
+      }
+    }
+  },
+  "view": {
+    "title": "Unity 同步",
+    "shortLabel": "Unity",
+    "headerTitle": "Unity 资产导出与同步管线",
+    "emptyTitle": "Unity 资产导出与同步管线",
+    "emptyDesc": "请先在顶部或左侧打开任意本地或 NAS 工作区。支持独立导出，或与审核门禁、九宫格切图工具及群机器人插件无缝联动。"
+  },
+  "command": {
+    "open": "打开 Unity 资产导出与同步管线",
+    "category": "引擎交付"
+  },
+  "assetAction": {
+    "syncSingle": "同步此资产到 Unity"
+  },
+  "storage": {
+    "sectionTitle": "Unity 同步备份数据（sync_backups/）",
+    "backupTitle": "Unity 覆盖前本地备份目录（外部插件 .data/）",
+    "loading": "加载中…"
+  },
+  "sync": {
+    "configSavedToast": "Unity 同步配置已保存",
+    "pickTargetDirTitle": "选择目标 Unity / 游戏工程资产根目录",
+    "previewDoneToast": "Dry-Run 预检完成：共 {count} 项待同步",
+    "previewFailedToast": "预检失败: {error}",
+    "execDoneToast": "同步完成：新增 {exported} · 覆盖 {overwritten} · .meta 更新 {meta}",
+    "execFailedToast": "执行同步失败: {error}",
+    "canvasNineSliceReady": "已联动九宫格切线",
+    "pipelineHeading": "Unity / 游戏工程一键导出与同步",
+    "pipelineDesc": "支持前缀路径映射、透明裁边、居中 4px 补齐、Unity .meta 九宫格无损回写（自动读取画布九宫格或审核备注）与覆盖前自动备份。",
+    "saveConfigBtn": "保存配置",
+    "previewBtn": "Dry-Run 预览",
+    "executeBtn": "执行同步",
+    "targetRootPlaceholder": "目标引擎资产根目录，例如 D:\\Projects\\MyGame\\Assets\\Art",
+    "pickFolderBtn": "选择目录",
+    "filterApproved": "仅同步：审核已放行",
+    "filterPending": "仅同步：审核待审",
+    "filterSynced": "重新同步：已同步",
+    "filterAll": "全部工作区资产",
+    "filterDiff": "快照基线增量变更",
+    "filterCustom": "指定文件 ({count})",
+    "customPathsBanner": "已锁定 {count} 个指定导出资产：{sample}",
+    "clearCustomBtn": "清除锁定",
+    "optTrimTransparent": "PNG 自动透明裁边",
+    "optAlign4": "居中补齐 4px 倍数",
+    "optWriteUnityMeta": "无损回写 Unity .meta 九宫格",
+    "optBackup": "覆盖前自动备份",
+    "optAutoMarkSynced": "同步后自动回写「已同步」",
+    "optNotifyWebhook": "同步后自动推送群机器人",
+    "openWebhookSettingsBtn": "配置群机器人",
+    "optFlat": "扁平导出（忽略子目录）",
+    "standaloneHint": "提示：未检测到「审核门禁」插件，当前处于独立同步模式（可按全量、快照增量或画廊右键单文件导出）。",
+    "mappingsHeading": "目录前缀映射规则（源相对路径前缀 → 工程相对路径前缀）",
+    "addMappingBtn": "新增映射",
+    "sourcePrefixPlaceholder": "源前缀（如 ui/icons）",
+    "targetPrefixPlaceholder": "目标前缀（如 Assets/UI/Icons）",
+    "previewSummary": "Dry-Run 预览：共 {total} 项（新增 {added} / 覆盖 {overwritten} / .meta 回写 {meta}）",
+    "notWrittenPill": "未写入磁盘",
+    "itemOverwrite": "覆盖",
+    "itemNew": "新增",
+    "execSummary": "同步完成：新增 {exported} · 覆盖 {overwritten} · 相同跳过 {skipped} · 失败 {failed} · Unity .meta 更新 {meta}",
+    "backupDirLabel": "覆盖前备份目录：{dir}",
+    "recentLogsHeading": "最近同步记录",
+    "webhookInstallHint": "安装「群机器人通知」插件即可开启同步完成自动推送",
+    "noLogsYet": "暂无同步记录，配置目标目录后可先点击「Dry-Run 预览」确认映射路径。",
+    "webhookTitle": "Vexel Unity 同步完成 — {name}",
+    "webhookBody": "- 工作区：**{name}**\n- 目标工程：`{target}`\n- 新增：{exported} · 覆盖：{overwritten} · 跳过相同：{skipped} · Unity `.meta` 回写：{meta}"
+  }
+}

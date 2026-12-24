@@ -1,0 +1,53 @@
+{
+  "$manifest": {
+    "name": "群机器人 Webhook 通知中心",
+    "description": "轻量 Node Sidecar 通知中心：支持飞书 / 企业微信 / 钉钉 / 通用 JSON Webhook，提供全局默认与工作区专属通道配置；在通用设置中零导航栏干扰配置，并通过 notify.send Intent 供审核门禁、切图体检、Unity 同步等全生态插件复用。",
+    "tags": ["Tier 2 Sidecar", "Webhook", "群通知"],
+    "contributes": {
+      "settingsSections": {
+        "tools-webhook.settings": {
+          "title": "群机器人 Webhook 通知"
+        }
+      },
+      "commands": {
+        "tools-webhook.configure": {
+          "title": "配置群机器人 Webhook 通知"
+        }
+      }
+    }
+  },
+  "settings": {
+    "sectionTitle": "群机器人 Webhook 通知"
+  },
+  "command": {
+    "configure": "配置群机器人 Webhook 通知",
+    "category": "通知工具"
+  },
+  "webhook": {
+    "heading": "群机器人 Webhook 通知通道",
+    "desc": "为所有已安装插件（审核门禁、切图体检、Unity 同步等）提供统一的飞书 / 企微 / 钉钉 / 通用 JSON 推送出口。",
+    "scopeGlobal": "全局默认",
+    "scopeWorkspace": "工作区专属",
+    "noWorkspaces": "当前暂无已打开的工作区，请先配置全局默认通道。",
+    "overrideActive": "已启用专属覆盖",
+    "inheritingGlobal": "继承全局默认",
+    "clearOverrideBtn": "恢复继承全局",
+    "enabledLabel": "启用此通知通道（允许插件自动推送）",
+    "kindFeishu": "飞书 / Lark",
+    "kindWeCom": "企业微信",
+    "kindDingTalk": "钉钉",
+    "kindGeneric": "通用 JSON",
+    "saveBtn": "保存配置",
+    "testBtn": "发送测试通知",
+    "savedToast": "Webhook 通知配置已保存",
+    "saveFailedToast": "保存 Webhook 配置失败: {error}",
+    "clearedOverrideToast": "已清除该工作区专属配置，恢复使用全局默认通道",
+    "testTitle": "Vexel Webhook 连通性测试 — {name}",
+    "testBody": "**{name}** Webhook 通知通道已就绪。",
+    "testSuccessToast": "Webhook 测试成功 (HTTP {code})",
+    "testFailedToast": "Webhook 发送失败: {error}",
+    "testErrorToast": "Webhook 测试异常: {error}",
+    "recentLogs": "最近推送记录",
+    "logFailed": "失败"
+  }
+}

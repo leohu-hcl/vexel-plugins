@@ -3,6 +3,7 @@ import { bindPluginText } from "@vexel/plugin-i18n";
 import zhFallback from "../locales/zh-CN.json";
 import { AnnotationInspector, AnnotationOverlay } from "./AnnotationTool";
 import { NineSliceInspector, NineSliceOverlay } from "./NineSliceTool";
+import { canvasToolsStore, type NineSliceGuides } from "./canvasToolsStore";
 
 async function ensureSharedIcons() {
   const win = window as any;
@@ -58,6 +59,44 @@ const toolsCanvasPlugin = {
       when: (asset: any) => asset?.kind === "image" || asset?.kind === "psd",
       emptyHint: bindPluginText(ctx, "panels.annotationEmptyHint", zhFallback),
       Component: (props: any) => <AnnotationInspector {...props} ctx={ctx} />,
+    });
+
+    // Expose persisted 9-slice guides in Unity spriteBorder order `[left, bottom, right, top]`
+    // so downstream export plugins (e.g. `vexel.export.unity`) can patch `.meta` files automatically.
+    ctx.registerIntent?.("canvas.queryNineSlices", async (raw: unknown) => {
+      const payload = raw as { workspaceId?: string } | undefined;
+      const wsId = payload?.workspaceId?.trim();
+      if (!wsId) return {};
+      const prefix = `nineslice:${wsId}:`;
+      const result: Record<string, [number, number, number, number]> = {};
+      try {
+        const listed = await ctx.host.call("kv", "listKeys", {});
+        const keys: string[] = Array.isArray(listed?.keys) ? listed.keys : [];
+        const matched = keys.filter((k) => typeof k === "string" && k.startsWith(prefix));
+        await Promise.all(
+          matched.map(async (k) => {
+            try {
+              const g = (await ctx.host.call("kv", "get", { key: k })) as NineSliceGuides | null;
+              if (g && typeof g.left === "number") {
+                const relPath = k.slice(prefix.length).replace(/\\/g, "/");
+                result[relPath] = [g.left, g.bottom, g.right, g.top];
+              }
+            } catch {
+              // skip unreadable key
+            }
+          }),
+        );
+      } catch {
+        // fallback to in-memory store
+      }
+      const memPrefix = `${wsId}:`;
+      for (const [k, g] of Object.entries(canvasToolsStore.get().nineSliceMap)) {
+        if (k.startsWith(memPrefix) && g) {
+          const relPath = k.slice(memPrefix.length).replace(/\\/g, "/");
+          result[relPath] = [g.left, g.bottom, g.right, g.top];
+        }
+      }
+      return result;
     });
   },
 };

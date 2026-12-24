@@ -8,23 +8,8 @@ use chrono::Utc;
 use rusqlite::backup::Backup;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
-
-use crate::lint::LintRules;
-use crate::models::{ReviewStatus, SidecarResult};
-use crate::sync::{ExportSyncConfig, SyncExecutionResult};
-use crate::webhook::WebhookConfig;
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WorkspaceReviewConfig {
-    #[serde(default)]
-    pub lint_rules: LintRules,
-    #[serde(default)]
-    pub export_sync: ExportSyncConfig,
-    #[serde(default)]
-    pub webhook: WebhookConfig,
-}
+use serde_json::Value;
+use sidecar_common::{normalize_rel_path, ReviewStatus, SidecarResult};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,21 +22,6 @@ pub struct ReviewRecordView {
     pub consumer_note: String,
     pub actor: String,
     pub updated_ms: i64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SyncHistoryEntry {
-    pub id: String,
-    pub workspace_id: String,
-    pub target_root: String,
-    pub exported_count: usize,
-    pub overwritten_count: usize,
-    pub skipped_identical_count: usize,
-    pub failed_count: usize,
-    pub unity_meta_updated_count: usize,
-    pub backup_dir: Option<String>,
-    pub created_ms: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -88,13 +58,6 @@ pub fn parse_review_status(raw: &str) -> SidecarResult<ReviewStatus> {
     }
 }
 
-fn normalize_rel_path(raw: &str) -> String {
-    raw.trim()
-        .replace('\\', "/")
-        .trim_start_matches('/')
-        .to_string()
-}
-
 pub struct ReviewEngine {
     root_dir: PathBuf,
     conn: Mutex<Connection>,
@@ -104,8 +67,6 @@ impl ReviewEngine {
     pub fn open(root_dir: impl Into<PathBuf>) -> SidecarResult<Self> {
         let root_dir = root_dir.into();
         fs::create_dir_all(&root_dir).map_err(|e| format!("创建数据目录失败: {e}"))?;
-        fs::create_dir_all(root_dir.join("sync_backups"))
-            .map_err(|e| format!("创建备份目录失败: {e}"))?;
 
         let db_path = root_dir.join("reviews.db");
         let conn = Connection::open(&db_path).map_err(|e| format!("打开 reviews.db 失败: {e}"))?;
@@ -129,27 +90,6 @@ impl ReviewEngine {
             );
             CREATE INDEX IF NOT EXISTS idx_reviews_ws_path
                 ON reviews(workspace_id, rel_path, updated_ms DESC);
-
-            CREATE TABLE IF NOT EXISTS workspace_review_configs (
-                workspace_id  TEXT PRIMARY KEY,
-                config_json   TEXT NOT NULL,
-                updated_ms    INTEGER NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS sync_logs (
-                id                       TEXT PRIMARY KEY,
-                workspace_id             TEXT NOT NULL,
-                target_root              TEXT NOT NULL,
-                exported_count           INTEGER NOT NULL,
-                overwritten_count        INTEGER NOT NULL,
-                skipped_identical_count  INTEGER NOT NULL,
-                failed_count             INTEGER NOT NULL,
-                unity_meta_updated_count INTEGER NOT NULL,
-                backup_dir               TEXT,
-                created_ms               INTEGER NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_sync_logs_ws
-                ON sync_logs(workspace_id, created_ms DESC);
             "#,
         )
         .map_err(|e| format!("初始化 reviews.db 表结构失败: {e}"))?;
@@ -183,11 +123,7 @@ impl ReviewEngine {
             .map_err(|_| "reviews db lock poisoned".to_string())?;
 
         let existing_rows: i64 = dst
-            .query_row(
-                "SELECT (SELECT COUNT(*) FROM reviews) + (SELECT COUNT(*) FROM workspace_review_configs) + (SELECT COUNT(*) FROM sync_logs)",
-                [],
-                |r| r.get(0),
-            )
+            .query_row("SELECT COUNT(*) FROM reviews", [], |r| r.get(0))
             .unwrap_or(0);
         if existing_rows > 0 {
             let _ = fs::write(&marker, "skipped-non-empty");
@@ -205,21 +141,43 @@ impl ReviewEngine {
         drop(src);
 
         let _ = dst.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
-
-        let legacy_backups = legacy_dir.join("sync_backups");
-        if legacy_backups.is_dir() {
-            let _ = copy_dir_recursive(&legacy_backups, &self.backups_dir());
-        }
         let _ = fs::write(&marker, format!("migrated-from={}", legacy_dir.display()));
         Ok(true)
     }
 
-    pub fn backups_dir(&self) -> PathBuf {
-        self.root_dir.join("sync_backups")
-    }
-
     pub fn db_path(&self) -> PathBuf {
         self.root_dir.join("reviews.db")
+    }
+
+    /// Read-only helper allowing split-off plugins (`tools.lint`, `export.unity`, `tools.webhook`)
+    /// to smoothly migrate workspace configs from pre-v3.0 `workspace_review_configs` if present.
+    pub fn get_legacy_workspace_config(&self, workspace_id: &str) -> SidecarResult<Option<Value>> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "reviews db lock poisoned".to_string())?;
+        let table_exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='workspace_review_configs')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+        if !table_exists {
+            return Ok(None);
+        }
+        let raw: Option<String> = conn
+            .query_row(
+                "SELECT config_json FROM workspace_review_configs WHERE workspace_id = ?1",
+                params![workspace_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        match raw {
+            Some(s) => Ok(serde_json::from_str::<Value>(&s).ok()),
+            None => Ok(None),
+        }
     }
 
     pub fn delete_workspace_data(&self, workspace_id: &str) -> SidecarResult<()> {
@@ -227,39 +185,11 @@ impl ReviewEngine {
             .conn
             .lock()
             .map_err(|_| "reviews db lock poisoned".to_string())?;
-        let _ = conn.execute("DELETE FROM reviews WHERE workspace_id = ?1", params![workspace_id]);
         let _ = conn.execute(
-            "DELETE FROM workspace_review_configs WHERE workspace_id = ?1",
+            "DELETE FROM reviews WHERE workspace_id = ?1",
             params![workspace_id],
         );
-        let _ = conn.execute("DELETE FROM sync_logs WHERE workspace_id = ?1", params![workspace_id]);
         Ok(())
-    }
-
-    #[allow(dead_code)]
-    pub fn db_change_marker(&self) -> SidecarResult<String> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| "reviews db lock poisoned".to_string())?;
-        let data_ver: i64 = conn
-            .query_row("PRAGMA data_version;", [], |r| r.get(0))
-            .unwrap_or(0);
-        let (rev_cnt, rev_max): (i64, i64) = conn
-            .query_row(
-                "SELECT COUNT(*), COALESCE(MAX(updated_ms), 0) FROM reviews",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .unwrap_or((0, 0));
-        let (cfg_cnt, cfg_max): (i64, i64) = conn
-            .query_row(
-                "SELECT COUNT(*), COALESCE(MAX(updated_ms), 0) FROM workspace_review_configs",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .unwrap_or((0, 0));
-        Ok(format!("{data_ver}:{rev_cnt}:{rev_max}:{cfg_cnt}:{cfg_max}"))
     }
 
     pub fn external_data_version(&self) -> SidecarResult<i64> {
@@ -546,142 +476,6 @@ impl ReviewEngine {
         })
     }
 
-    pub fn get_workspace_config(&self, workspace_id: &str) -> SidecarResult<WorkspaceReviewConfig> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| "reviews db lock poisoned".to_string())?;
-        let raw: Option<String> = conn
-            .query_row(
-                "SELECT config_json FROM workspace_review_configs WHERE workspace_id = ?1",
-                params![workspace_id],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(|e| e.to_string())?;
-
-        match raw {
-            Some(s) => serde_json::from_str(&s)
-                .map_err(|e| format!("解析审核配置 JSON 失败: {e}")),
-            None => Ok(WorkspaceReviewConfig::default()),
-        }
-    }
-
-    pub fn set_workspace_config(
-        &self,
-        workspace_id: &str,
-        config: &WorkspaceReviewConfig,
-    ) -> SidecarResult<WorkspaceReviewConfig> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| "reviews db lock poisoned".to_string())?;
-        let json_str =
-            serde_json::to_string(config).map_err(|e| format!("序列化审核配置失败: {e}"))?;
-        let now = Utc::now().timestamp_millis();
-
-        conn.execute(
-            r#"
-            INSERT INTO workspace_review_configs (workspace_id, config_json, updated_ms)
-            VALUES (?1, ?2, ?3)
-            ON CONFLICT(workspace_id) DO UPDATE SET
-                config_json = excluded.config_json,
-                updated_ms = excluded.updated_ms
-            "#,
-            params![workspace_id, json_str, now],
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(config.clone())
-    }
-
-    pub fn record_sync_result(&self, res: &SyncExecutionResult) -> SidecarResult<SyncHistoryEntry> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| "reviews db lock poisoned".to_string())?;
-        let id = Uuid::new_v4().to_string();
-        let now = Utc::now().timestamp_millis();
-
-        conn.execute(
-            r#"
-            INSERT INTO sync_logs (
-                id, workspace_id, target_root, exported_count, overwritten_count,
-                skipped_identical_count, failed_count, unity_meta_updated_count, backup_dir, created_ms
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-            "#,
-            params![
-                id,
-                res.workspace_id,
-                res.target_root,
-                res.exported_count as i64,
-                res.overwritten_count as i64,
-                res.skipped_identical_count as i64,
-                res.failed_count as i64,
-                res.unity_meta_updated_count as i64,
-                res.backup_dir,
-                now
-            ],
-        )
-        .map_err(|e| e.to_string())?;
-
-        Ok(SyncHistoryEntry {
-            id,
-            workspace_id: res.workspace_id.clone(),
-            target_root: res.target_root.clone(),
-            exported_count: res.exported_count,
-            overwritten_count: res.overwritten_count,
-            skipped_identical_count: res.skipped_identical_count,
-            failed_count: res.failed_count,
-            unity_meta_updated_count: res.unity_meta_updated_count,
-            backup_dir: res.backup_dir.clone(),
-            created_ms: now,
-        })
-    }
-
-    pub fn list_sync_logs(
-        &self,
-        workspace_id: &str,
-        limit: usize,
-    ) -> SidecarResult<Vec<SyncHistoryEntry>> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| "reviews db lock poisoned".to_string())?;
-        let mut stmt = conn
-            .prepare(
-                r#"
-                SELECT id, workspace_id, target_root, exported_count, overwritten_count,
-                       skipped_identical_count, failed_count, unity_meta_updated_count, backup_dir, created_ms
-                FROM sync_logs
-                WHERE workspace_id = ?1
-                ORDER BY created_ms DESC
-                LIMIT ?2
-                "#,
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map(params![workspace_id, limit.max(1) as i64], |r| {
-                Ok(SyncHistoryEntry {
-                    id: r.get(0)?,
-                    workspace_id: r.get(1)?,
-                    target_root: r.get(2)?,
-                    exported_count: r.get::<_, i64>(3)? as usize,
-                    overwritten_count: r.get::<_, i64>(4)? as usize,
-                    skipped_identical_count: r.get::<_, i64>(5)? as usize,
-                    failed_count: r.get::<_, i64>(6)? as usize,
-                    unity_meta_updated_count: r.get::<_, i64>(7)? as usize,
-                    backup_dir: r.get(8)?,
-                    created_ms: r.get(9)?,
-                })
-            })
-            .map_err(|e| e.to_string())?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row.map_err(|e| e.to_string())?);
-        }
-        Ok(out)
-    }
-
     pub fn write_report_file(&self, out_path: &Path, content: &str) -> SidecarResult<PathBuf> {
         if let Some(parent) = out_path.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("创建报告输出目录失败: {e}"))?;
@@ -690,23 +484,6 @@ impl ReviewEngine {
         Ok(out_path.to_path_buf())
     }
 }
-
-fn copy_dir_recursive(src: &Path, dst: &Path) -> io::Result<()> {
-    fs::create_dir_all(dst)?;
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let ty = entry.file_type()?;
-        let dst_p = dst.join(entry.file_name());
-        if ty.is_dir() {
-            copy_dir_recursive(&entry.path(), &dst_p)?;
-        } else if ty.is_file() && !dst_p.exists() {
-            let _ = fs::copy(entry.path(), dst_p);
-        }
-    }
-    Ok(())
-}
-
-use std::io;
 
 pub struct ReviewLookup {
     exact: HashMap<(String, String), ReviewRecordView>,
@@ -746,24 +523,20 @@ fn row_to_review_view(r: &rusqlite::Row<'_>) -> rusqlite::Result<ReviewRecordVie
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lint::run_lint_and_governance;
-    use crate::models::{AssetEntry, AssetKind, AssetLocator, AssetRef};
     use crate::report::{generate_html_report, generate_markdown_report, ReportAssetRow};
-    use crate::sync::{
-        execute_sync, parse_nine_slice_from_note, PathMappingRule, SyncItemInput,
-    };
-    use crate::webhook::{build_webhook_payload, WebhookKind};
-    use image::{GenericImageView, Rgba, RgbaImage};
+    use uuid::Uuid;
 
     fn make_temp_dir(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("vexel_review_sidecar_test_{name}_{}", Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!(
+            "vexel_review_sidecar_test_{name}_{}",
+            Uuid::new_v4()
+        ));
         fs::create_dir_all(&dir).unwrap();
         dir
     }
 
     #[test]
-    fn review_crud_legacy_migration_and_wal_version() {
+    fn review_crud_legacy_migration_wal_and_reports() {
         let legacy = make_temp_dir("legacy");
         let target = make_temp_dir("target");
 
@@ -799,136 +572,32 @@ mod tests {
                 "sha_aaa",
                 ReviewStatus::Synced,
                 None,
-                Some("cli".into()),
+                Some("synced via cli".into()),
                 "cli",
             )
             .unwrap();
         let v1 = new_engine.external_data_version().unwrap();
         assert_ne!(v0, v1);
 
-        let _ = fs::remove_dir_all(&legacy);
-        let _ = fs::remove_dir_all(&target);
-    }
-
-    #[test]
-    fn lint_sync_report_and_webhook_end_to_end() {
-        let dir = make_temp_dir("e2e");
-        let src_dir = dir.join("src");
-        let dst_dir = dir.join("unity");
-        let bak_dir = dir.join("backups");
-        fs::create_dir_all(&src_dir).unwrap();
-        fs::create_dir_all(dst_dir.join("Assets/UI")).unwrap();
-
-        let src_png = src_dir.join("btn.png");
-        let mut rgba = RgbaImage::from_pixel(14, 14, Rgba([0, 0, 0, 0]));
-        for y in 4..9 {
-            for x in 4..9 {
-                rgba.put_pixel(x, y, Rgba([60, 130, 246, 255]));
-            }
-        }
-        rgba.save(&src_png).unwrap();
-
-        let entry = AssetEntry {
-            asset_ref: AssetRef {
-                workspace_id: "ws1".into(),
-                rel_path: "UI/测试 按钮.png".into(),
-                revision_id: None,
-                content_hash: Some("h1".into()),
-                locator: AssetLocator::Disk {
-                    abs_path: src_png.to_string_lossy().to_string(),
-                },
-            },
-            kind: AssetKind::Image,
-            mime_type: "image/png".into(),
-            size_bytes: 512,
-            modified_ms: 1000,
-            width: Some(14),
-            height: Some(14),
-            metadata_only: false,
-            extra: Default::default(),
-        };
-        let rep = run_lint_and_governance(
-            "ws1",
-            &[entry],
-            |_| Some(src_png.clone()),
-            &LintRules {
-                require_multiple_of_4: true,
-                max_transparent_margin_pct: 50,
-                ..LintRules::default()
-            },
-        );
-        let codes: Vec<&str> = rep.issues.iter().map(|i| i.rule_code.as_str()).collect();
-        assert!(codes.contains(&"FILENAME_NON_ASCII"));
-        assert!(codes.contains(&"NOT_MULTIPLE_OF_4"));
-        assert!(codes.contains(&"EXCESSIVE_TRANSPARENT_MARGIN"));
-
-        let target_meta = dst_dir.join("Assets/UI/btn.png.meta");
-        fs::write(
-            &target_meta,
-            "fileFormatVersion: 2\nguid: abcdef\nTextureImporter:\n  spriteBorder: {x: 0, y: 0, z: 0, w: 0}\n",
-        )
-        .unwrap();
-        let cfg = ExportSyncConfig {
-            target_root: dst_dir.to_string_lossy().to_string(),
-            mappings: vec![PathMappingRule {
-                source_prefix: "ui".into(),
-                target_prefix: "Assets/UI".into(),
-            }],
-            trim_transparent: true,
-            align_multiple_of_4: true,
-            write_unity_meta: true,
-            backup_before_overwrite: true,
-            auto_mark_synced: true,
-            flat: false,
-        };
-        let sync_res = execute_sync(
-            "ws1",
-            &bak_dir,
-            &cfg,
-            &[SyncItemInput {
-                rel_path: "ui/btn.png".into(),
-                source_path: src_png.clone(),
-                content_hash: "h1".into(),
-                human_note: "[9-Slice Unity L=10 B=12 R=14 T=16]".into(),
-                nine_slice_override: None,
-            }],
-        )
-        .unwrap();
-        assert_eq!(sync_res.exported_count, 1);
-        assert_eq!(sync_res.unity_meta_updated_count, 1);
-        assert_eq!(
-            image::open(dst_dir.join("Assets/UI/btn.png"))
-                .unwrap()
-                .dimensions(),
-            (8, 8)
-        );
-        assert!(fs::read_to_string(&target_meta)
-            .unwrap()
-            .contains("spriteBorder: {x: 10, y: 12, z: 14, w: 16}"));
-        assert_eq!(
-            parse_nine_slice_from_note("[9-Slice Unity L=1 B=2 R=3 T=4]"),
-            Some([1, 2, 3, 4])
-        );
-
         let rows = vec![ReportAssetRow {
             rel_path: "ui/btn.png".into(),
             change: "modified".into(),
             status: ReviewStatus::Rejected,
-            size_bytes: 512,
-            width: Some(14),
-            height: Some(14),
-            human_note: "锯齿".into(),
+            size_bytes: 12000,
+            width: Some(128),
+            height: Some(64),
+            human_note: "边缘有锯齿".into(),
             consumer_note: String::new(),
-            lint_warnings: 1,
-            ai_verdict: None,
+            lint_warnings: 2,
+            ai_verdict: Some("reject".into()),
         }];
-        let md = generate_markdown_report("报告", "WS", "live", &rows);
-        assert!(md.contains("ui/btn.png"));
-        let html = generate_html_report("报告", "WS", "live", &rows);
-        assert!(html.contains("pill-rejected"));
-        let wh = build_webhook_payload(WebhookKind::Feishu, "同步", &md);
-        assert_eq!(wh["msg_type"], "interactive");
+        let html = generate_html_report("测试报告", "UI", "live", &rows);
+        assert!(html.contains("边缘有锯齿"));
+        assert!(html.contains("ui/btn.png"));
+        let md = generate_markdown_report("测试报告", "UI", "live", &rows);
+        assert!(md.contains("需返修清单"));
 
-        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&legacy);
+        let _ = fs::remove_dir_all(&target);
     }
 }

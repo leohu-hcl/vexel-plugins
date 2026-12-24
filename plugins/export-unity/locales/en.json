@@ -1,0 +1,99 @@
+{
+  "$manifest": {
+    "name": "Unity Asset Export & Sync",
+    "description": "Standalone Rust sidecar export pipeline: prefix path mapping, PNG alpha trimming & centered 4px alignment, pre-overwrite backups, lossless Unity .meta 9-slice write-back, and single-asset context export. Auto-integrates with Review Gate, 9-Slice, and Webhook plugins when installed.",
+    "tags": ["Tier 2 Sidecar", "Rust Native", "Unity Export"],
+    "contributes": {
+      "activityRail": {
+        "export-unity": {
+          "title": "Unity Sync",
+          "shortLabel": "Unity"
+        }
+      },
+      "assetActions": {
+        "export-unity.sync-single": {
+          "title": "Sync Asset to Unity"
+        }
+      },
+      "settingsSections": {
+        "export-unity.storage": {
+          "title": "Unity Sync Backups"
+        }
+      },
+      "commands": {
+        "export-unity.open": {
+          "title": "Open Unity Asset Export & Sync Pipeline"
+        }
+      }
+    }
+  },
+  "view": {
+    "title": "Unity Sync",
+    "shortLabel": "Unity",
+    "headerTitle": "Unity Asset Export & Sync Pipeline",
+    "emptyTitle": "Unity Asset Export & Sync Pipeline",
+    "emptyDesc": "Open any local or NAS workspace from the top bar or sidebar first. Works standalone or seamlessly paired with Review Gate, 9-Slice Guides, and Webhook Notifier."
+  },
+  "command": {
+    "open": "Open Unity Asset Export & Sync Pipeline",
+    "category": "Engine Export"
+  },
+  "assetAction": {
+    "syncSingle": "Sync Asset to Unity"
+  },
+  "storage": {
+    "sectionTitle": "Unity Sync Backups (sync_backups/)",
+    "backupTitle": "Unity Pre-Overwrite Backup Folder (external plugin .data/)",
+    "loading": "Loading…"
+  },
+  "sync": {
+    "configSavedToast": "Unity sync settings saved",
+    "pickTargetDirTitle": "Select Target Unity / Game Project Asset Root",
+    "previewDoneToast_one": "Dry-Run preview ready: {count} item to sync",
+    "previewDoneToast_other": "Dry-Run preview ready: {count} items to sync",
+    "previewDoneToast": "Dry-Run preview ready: {count} items to sync",
+    "previewFailedToast": "Sync preview failed: {error}",
+    "execDoneToast": "Sync complete: {exported} added · {overwritten} overwritten · {meta} .meta updated",
+    "execFailedToast": "Sync execution failed: {error}",
+    "canvasNineSliceReady": "9-Slice Linked",
+    "pipelineHeading": "Unity / Game Engine One-Click Export & Sync",
+    "pipelineDesc": "Supports prefix path mapping, alpha trimming, centered 4px padding, lossless Unity .meta 9-slice write-back (from 9-Slice tool or review notes), and pre-overwrite backups.",
+    "saveConfigBtn": "Save Config",
+    "previewBtn": "Dry-Run Preview",
+    "executeBtn": "Run Sync",
+    "targetRootPlaceholder": "Target engine asset root, e.g. D:\\Projects\\MyGame\\Assets\\Art",
+    "pickFolderBtn": "Browse",
+    "filterApproved": "Sync only: Approved",
+    "filterPending": "Sync only: Pending",
+    "filterSynced": "Re-sync: Synced",
+    "filterAll": "All workspace assets",
+    "filterDiff": "Snapshot baseline diff",
+    "filterCustom": "Selected assets ({count})",
+    "customPathsBanner": "Scoped to {count} selected asset(s): {sample}",
+    "clearCustomBtn": "Clear",
+    "optTrimTransparent": "Auto-trim PNG alpha",
+    "optAlign4": "Pad centered to 4px multiple",
+    "optWriteUnityMeta": "Lossless Unity .meta 9-slice write-back",
+    "optBackup": "Backup before overwrite",
+    "optAutoMarkSynced": "Auto-mark as Synced after export",
+    "optNotifyWebhook": "Notify team webhook after sync",
+    "openWebhookSettingsBtn": "Webhook Settings",
+    "optFlat": "Flat export (ignore subfolders)",
+    "standaloneHint": "Review Gate plugin is not installed — running in standalone mode (sync all assets, snapshot diff, or right-click single assets in Gallery).",
+    "mappingsHeading": "Folder Prefix Mappings (source rel prefix → project rel prefix)",
+    "addMappingBtn": "Add Mapping",
+    "sourcePrefixPlaceholder": "Source prefix (e.g. ui/icons)",
+    "targetPrefixPlaceholder": "Target prefix (e.g. Assets/UI/Icons)",
+    "previewSummary": "Dry-Run Preview: {total} total ({added} new / {overwritten} overwrite / {meta} .meta patch)",
+    "notWrittenPill": "Not written to disk",
+    "itemOverwrite": "Overwrite",
+    "itemNew": "New",
+    "execSummary": "Sync complete: {exported} added · {overwritten} overwritten · {skipped} skipped identical · {failed} failed · {meta} Unity .meta updated",
+    "backupDirLabel": "Pre-overwrite backup dir: {dir}",
+    "recentLogsHeading": "Recent Sync Runs",
+    "webhookInstallHint": "Install Team Webhook Notifier to auto-notify after sync",
+    "noLogsYet": "No sync runs yet. Configure a target folder and run Dry-Run Preview first.",
+    "webhookTitle": "Vexel Unity Sync Complete — {name}",
+    "webhookBody": "- Workspace: **{name}**\n- Target: `{target}`\n- Added: {exported} · Overwritten: {overwritten} · Skipped identical: {skipped} · Unity `.meta` updated: {meta}"
+  }
+}

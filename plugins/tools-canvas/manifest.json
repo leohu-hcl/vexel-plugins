@@ -1,7 +1,9 @@
 {
   "id": "vexel.tools.canvas",
   "name": "画布专业工具套件（九宫格 / 返修标注）",
-  "version": "2.3.0",
+  "version": "2.4.0-rc.1",
+  "prerelease": true,
+  "releaseNotes": "新增 canvas.queryNineSlices Intent，向 Unity 同步插件自动提供画布九宫格切线数据。",
   "apiVersion": "1.0",
   "tier": "external_esm",
   "author": "Vexel",

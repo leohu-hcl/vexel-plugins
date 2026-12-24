@@ -1,8 +1,8 @@
 {
   "$manifest": {
-    "name": "Review Gate, Asset Lint & Unity Sync",
-    "description": "Standalone Rust sidecar plugin: keyboard-driven review gate (J/K/A/R/S/Ctrl+Z), 7-rule multithreaded asset linting & governance, standalone HTML/Markdown delivery reports, Unity trim/4px-align/.meta 9-slice sync pipeline, and team webhook notifications.",
-    "tags": ["Tier 2 Sidecar", "Rust Native", "Review / Unity"],
+    "name": "Review Gate & Delivery Reports",
+    "description": "Standalone Rust sidecar plugin focused on keyboard-driven review gating (J/K/A/R/S/Ctrl+Z), SQLite WAL sync with CLI, and standalone HTML/Markdown delivery reports. Integrates loosely with Asset Lint, AI Review, Unity Export, and Team Webhook via Intents.",
+    "tags": ["Tier 2 Sidecar", "Rust Native", "Review Gate"],
     "contributes": {
       "activityRail": {
         "workflow-review": {
@@ -17,7 +17,7 @@
       },
       "commands": {
         "workflow-review.open": {
-          "title": "Open Review Gate / Asset Lint / Unity Sync"
+          "title": "Open Review Gate Workbench"
         }
       }
     }
@@ -27,7 +27,7 @@
     "shortLabel": "Review"
   },
   "command": {
-    "open": "Open Review Gate / Asset Lint / Unity Sync",
+    "open": "Open Review Gate Workbench",
     "category": "Review"
   },
   "storage": {
@@ -43,13 +43,25 @@
     "ignored": "Ignored"
   },
   "workflow": {
-    "configSaved": "Review & sync settings saved",
-    "emptyTitle": "Review Gate & Delivery Pipeline",
-    "emptyDesc": "Open any local or NAS workspace from the top bar or sidebar first. Snapshots are optional — plain local art folders support review tagging, asset linting, and sync export directly.",
-    "headerTitle": "Review Gate & Delivery",
-    "tabGate": "Gate",
-    "tabLint": "Asset Lint",
-    "tabSync": "Sync & Reports"
+    "emptyTitle": "Review Gate & Delivery Reports",
+    "emptyDesc": "Open any local or NAS workspace from the top bar or sidebar first. Snapshots are optional — plain local art folders support review tagging and report export directly.",
+    "headerTitle": "Review Gate & Reports"
+  },
+  "report": {
+    "exportHtmlBtn": "Export HTML",
+    "exportMdBtn": "Export MD",
+    "exportDialogTitle": "Export {format} Review Report",
+    "exportedToast_one": "Report exported ({count} item) → {path}",
+    "exportedToast_other": "Report exported ({count} items) → {path}",
+    "exportedToast": "Report exported ({count} items) → {path}",
+    "exportFailedToast": "Failed to export report: {error}",
+    "notifyBtn": "Notify Team",
+    "notifySummaryTitle": "Vexel Review Gate Summary — {name}",
+    "notifySummaryBody": "- Workspace: **{name}**\n- Total: {total} · Approved: {approved} · Synced: {synced} · Rework: {rejected} · Pending: {pending}",
+    "notifyRejectedHeading": "Rework Needed (Top 8)",
+    "notifyUnavailable": "Team Webhook Notifier plugin is not installed or enabled",
+    "notifySentToast": "Review summary pushed to team webhook",
+    "notifyFailedToast": "Failed to send review summary: {error}"
   },
   "inspector": {
     "title": "Review Gate",
@@ -58,7 +70,7 @@
     "approveBtn": "Approve",
     "rejectBtn": "Reject",
     "syncBtn": "Synced",
-    "openWorkbenchBtn": "Open Full Review & Sync Workbench",
+    "openWorkbenchBtn": "Open Review Gate Workbench",
     "saveFailed": "Failed to save review status: {error}"
   },
   "gate": {
@@ -131,108 +143,5 @@
     "autoAdvanceLabel": "Auto-advance",
     "shortcutSwitch": "Navigate",
     "shortcutUndo": "Undo"
-  },
-  "lint": {
-    "doneToast_one": "Lint complete: health score {score}/100 ({count} issue)",
-    "doneToast_other": "Lint complete: health score {score}/100 ({count} issues)",
-    "doneToast": "Lint complete: health score {score}/100 ({count} issues)",
-    "failedToast": "Asset lint failed: {error}",
-    "rulesHeading": "Asset Lint Rules (7 Static Checks + Exempt Globs)",
-    "rulesDesc": "Works with both plain local folders and CAS snapshot revisions; saved rules drive both Desktop and CLI lint checks.",
-    "saveRulesBtn": "Save Rules",
-    "runningBtn": "Scanning…",
-    "saveAndRunBtn": "Save & Run Lint",
-    "maxFileSizeKb": "Max Size KB",
-    "maxResolutionPx": "Max Edge PX",
-    "maxTransparentMarginPct": "Max Alpha Margin %",
-    "ruleEvenDim": "Require even dimensions (2px)",
-    "ruleMult4": "Enforce 4px alignment (ETC2/ASTC)",
-    "ruleAsciiOnly": "Forbid non-ASCII paths",
-    "ruleNoSpacesSpecial": "Forbid spaces & special chars",
-    "skipGlobsLabel": "Skip Lint Globs (comma-separated)",
-    "skipGlobsPlaceholder": "e.g. **/raw/**, **/*.psd",
-    "exemptGlobsLabel": "Alignment Exempt Globs (comma-separated)",
-    "exemptGlobsPlaceholder": "e.g. ui/slices/**, **/btn_*.png",
-    "healthScore": "Health Score",
-    "totalScanned": "Total Scanned",
-    "itemCount_one": "{count} item",
-    "itemCount_other": "{count} items",
-    "itemCount": "{count} items",
-    "errorCount": "Errors",
-    "warningCount": "Warnings",
-    "duplicateWaste": "Duplicate Waste",
-    "groupCount_one": "{count} group",
-    "groupCount_other": "{count} groups",
-    "groupCount": "{count} groups",
-    "issuesHeading": "Issues ({count})",
-    "sevAll": "All",
-    "sevError": "Error",
-    "sevWarning": "Warning",
-    "sevInfo": "Info",
-    "allPassed": "All clear — no lint issues match the current filter!",
-    "formatBreakdown": "Format Breakdown",
-    "formatBucketMeta_one": "{count} item · {size}",
-    "formatBucketMeta_other": "{count} items · {size}",
-    "formatBucketMeta": "{count} items · {size}",
-    "largestAssets": "Largest Assets",
-    "duplicateGroups": "Duplicate Hash Groups",
-    "duplicateGroupMeta": "{count} identical · {size} wasted"
-  },
-  "sync": {
-    "pickTargetDirTitle": "Select Target Unity / Game Project Asset Root",
-    "previewDoneToast_one": "Dry-Run preview ready: {count} item to sync",
-    "previewDoneToast_other": "Dry-Run preview ready: {count} items to sync",
-    "previewDoneToast": "Dry-Run preview ready: {count} items to sync",
-    "previewFailedToast": "Sync preview failed: {error}",
-    "execDoneToast": "Sync complete: {exported} added · {overwritten} overwritten · {meta} .meta updated",
-    "execFailedToast": "Sync execution failed: {error}",
-    "exportReportDialogTitle": "Export {format} Review Report",
-    "reportExportedToast_one": "Report exported ({count} item) → {path}",
-    "reportExportedToast_other": "Report exported ({count} items) → {path}",
-    "reportExportedToast": "Report exported ({count} items) → {path}",
-    "reportExportFailedToast": "Failed to export report: {error}",
-    "webhookTestTitle": "Vexel Webhook Connectivity Test — {name}",
-    "webhookTestBody": "Workspace **{name}** webhook channel is ready.",
-    "webhookSuccessToast": "Webhook test succeeded (HTTP {code})",
-    "webhookFailedToast": "Webhook delivery failed: {error}",
-    "webhookErrorToast": "Webhook test error: {error}",
-    "pipelineHeading": "Unity / Game Engine One-Click Sync Pipeline",
-    "pipelineDesc": "Supports prefix path mapping, transparent trimming, centered 4px padding, lossless Unity .meta 9-slice write-back, and automatic pre-overwrite backups.",
-    "saveConfigBtn": "Save Config",
-    "previewBtn": "Dry-Run Preview",
-    "executeBtn": "Run Sync",
-    "targetRootPlaceholder": "Target engine asset root, e.g. D:\\Projects\\MyGame\\Assets\\Art",
-    "pickFolderBtn": "Browse",
-    "filterApproved": "Sync only: Approved",
-    "filterPending": "Sync only: Pending",
-    "filterSynced": "Re-sync: Synced",
-    "optTrimTransparent": "Auto-trim PNG alpha",
-    "optAlign4": "Pad centered to 4px multiple",
-    "optWriteUnityMeta": "Lossless Unity .meta 9-slice write-back",
-    "optBackup": "Backup before overwrite",
-    "optAutoMarkSynced": "Auto-mark as Synced after export",
-    "optFlat": "Flat export (ignore subfolders)",
-    "mappingsHeading": "Folder Prefix Mappings (source rel prefix → project rel prefix)",
-    "addMappingBtn": "Add Mapping",
-    "sourcePrefixPlaceholder": "Source prefix (e.g. ui/icons)",
-    "targetPrefixPlaceholder": "Target prefix (e.g. Assets/UI/Icons)",
-    "previewSummary": "Dry-Run Preview: {total} total ({added} new / {overwritten} overwrite / {meta} .meta patch)",
-    "notWrittenPill": "Not written to disk",
-    "itemOverwrite": "Overwrite",
-    "itemNew": "New",
-    "execSummary": "Sync complete: {exported} added · {overwritten} overwritten · {skipped} skipped identical · {failed} failed · {meta} Unity .meta updated",
-    "backupDirLabel": "Pre-overwrite backup dir: {dir}",
-    "reportHeading": "Standalone Change & Rework Reports",
-    "reportDesc": "Generate zero-dependency dark HTML interactive reports or Markdown checklists to share rework items with artists, designers, or engineers.",
-    "exportHtmlBtn": "Export Standalone HTML Report",
-    "exportMdBtn": "Export Markdown Checklist",
-    "recentLogsHeading": "Recent Sync Runs",
-    "webhookHeading": "Team Webhook Notifications",
-    "webhookAutoSend": "Auto-notify after sync",
-    "webhookFeishu": "Feishu / Lark",
-    "webhookWeCom": "WeCom",
-    "webhookDingTalk": "DingTalk",
-    "webhookGeneric": "Generic JSON",
-    "testWebhookBtn": "Send Test Notification"
   }
 }

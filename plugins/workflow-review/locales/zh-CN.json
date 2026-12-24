@@ -1,8 +1,8 @@
 {
   "$manifest": {
-    "name": "审核门禁、切图体检与 Unity 同步",
-    "description": "独立 Rust Sidecar 插件：提供键盘流审核门禁（J/K/A/R/S/Ctrl+Z）、7 项多线程切图体检与治理、独立 HTML/MD 交付报告、Unity 裁边/4px对齐/.meta 九宫格回写同步管线与群机器人 Webhook。",
-    "tags": ["Tier 2 Sidecar", "Rust 原生", "审核 / Unity"],
+    "name": "审核门禁与交付报告",
+    "description": "独立 Rust Sidecar 插件：专注键盘流审核门禁（J/K/A/R/S/Ctrl+Z）、SQLite WAL 与 CLI 实时同步及独立 HTML/Markdown 审核交付报告，通过标准 Intent 与切图体检、AI 审图、Unity 同步及群机器人通知松耦合协作。",
+    "tags": ["Tier 2 Sidecar", "Rust 原生", "审核门禁"],
     "contributes": {
       "activityRail": {
         "workflow-review": {
@@ -17,7 +17,7 @@
       },
       "commands": {
         "workflow-review.open": {
-          "title": "打开审核门禁 / 切图体检 / Unity 同步台"
+          "title": "打开审核门禁工作台"
         }
       }
     }
@@ -27,7 +27,7 @@
     "shortLabel": "审核"
   },
   "command": {
-    "open": "打开审核门禁 / 切图体检 / Unity 同步台",
+    "open": "打开审核门禁工作台",
     "category": "审核工作流"
   },
   "storage": {
@@ -43,13 +43,23 @@
     "ignored": "已忽略"
   },
   "workflow": {
-    "configSaved": "审核与同步配置已保存",
-    "emptyTitle": "审核门禁与交付管线",
-    "emptyDesc": "请先在顶部或左侧打开任意本地或 NAS 工作区。无需启用快照，普通本地美术目录也可直接打标审核、规范体检与同步导出。",
-    "headerTitle": "审核门禁与交付",
-    "tabGate": "门禁",
-    "tabLint": "切图体检",
-    "tabSync": "同步与报告"
+    "emptyTitle": "审核门禁与交付报告",
+    "emptyDesc": "请先在顶部或左侧打开任意本地或 NAS 工作区。无需启用快照，普通本地美术目录也可直接打标审核与导出报告。",
+    "headerTitle": "审核门禁与报告"
+  },
+  "report": {
+    "exportHtmlBtn": "导出 HTML 报告",
+    "exportMdBtn": "导出 MD",
+    "exportDialogTitle": "导出 {format} 审核报告",
+    "exportedToast": "审核报告已导出（{count} 项）→ {path}",
+    "exportFailedToast": "导出报告失败: {error}",
+    "notifyBtn": "推送群汇总",
+    "notifySummaryTitle": "Vexel 审核门禁汇总 — {name}",
+    "notifySummaryBody": "- 工作区：**{name}**\n- 总计：{total} 项 · 已放行：{approved} · 已同步：{synced} · 需返修：{rejected} · 待审核：{pending}",
+    "notifyRejectedHeading": "需返修清单（前 8 项）",
+    "notifyUnavailable": "未安装或未启用群机器人通知插件",
+    "notifySentToast": "审核汇总已推送到群机器人",
+    "notifyFailedToast": "推送审核汇总失败: {error}"
   },
   "inspector": {
     "title": "审核门禁",
@@ -58,7 +68,7 @@
     "approveBtn": "放行",
     "rejectBtn": "返修",
     "syncBtn": "同步",
-    "openWorkbenchBtn": "打开完整审核与同步台",
+    "openWorkbenchBtn": "打开完整审核门禁台",
     "saveFailed": "审核状态保存失败: {error}"
   },
   "gate": {
@@ -127,96 +137,5 @@
     "autoAdvanceLabel": "审后自动下一条",
     "shortcutSwitch": "切换",
     "shortcutUndo": "撤销"
-  },
-  "lint": {
-    "doneToast": "体检完成：健康分 {score}/100（{count} 条告警）",
-    "failedToast": "规范体检失败: {error}",
-    "rulesHeading": "切图规范体检规则（7 项静态规则 + 豁免 Glob）",
-    "rulesDesc": "同时支持无版本普通本地目录与 CAS 快照版本；保存规则后可直接驱动桌面端与 CLI 统一体检。",
-    "saveRulesBtn": "保存规则",
-    "runningBtn": "体检扫描中…",
-    "saveAndRunBtn": "保存并运行体检",
-    "maxFileSizeKb": "体积上限 KB",
-    "maxResolutionPx": "最大单边 PX",
-    "maxTransparentMarginPct": "透明留白上限 %",
-    "ruleEvenDim": "要求偶数尺寸 (2px)",
-    "ruleMult4": "强制 4px 对齐 (ETC2/ASTC)",
-    "ruleAsciiOnly": "禁止中文/非 ASCII 路径",
-    "ruleNoSpacesSpecial": "禁止空格与特殊符号",
-    "skipGlobsLabel": "跳过体检 Glob（逗号分隔）",
-    "skipGlobsPlaceholder": "例如: **/raw/**, **/*.psd",
-    "exemptGlobsLabel": "尺寸对齐豁免 Glob（逗号分隔）",
-    "exemptGlobsPlaceholder": "例如: ui/slices/**, **/btn_*.png",
-    "healthScore": "资产健康分",
-    "totalScanned": "扫描总量",
-    "itemCount": "{count} 项",
-    "errorCount": "严重错误",
-    "warningCount": "规范警告",
-    "duplicateWaste": "重复文件浪费",
-    "groupCount": "{count} 组",
-    "issuesHeading": "告警清单 ({count})",
-    "sevAll": "全部",
-    "sevError": "错误",
-    "sevWarning": "警告",
-    "sevInfo": "提示",
-    "allPassed": "全部通过，当前筛选项无规范问题！",
-    "formatBreakdown": "格式体积分布",
-    "formatBucketMeta": "{count} 项 · {size}",
-    "largestAssets": "Top 体积资产",
-    "duplicateGroups": "重复哈希组",
-    "duplicateGroupMeta": "{count} 份相同 · 浪费 {size}"
-  },
-  "sync": {
-    "pickTargetDirTitle": "选择目标 Unity / 游戏工程资产根目录",
-    "previewDoneToast": "Dry-Run 预检完成：共 {count} 项待同步",
-    "previewFailedToast": "预检失败: {error}",
-    "execDoneToast": "同步完成：新增 {exported} · 覆盖 {overwritten} · .meta 更新 {meta}",
-    "execFailedToast": "执行同步失败: {error}",
-    "exportReportDialogTitle": "导出 {format} 审核报告",
-    "reportExportedToast": "报告已导出（{count} 项）→ {path}",
-    "reportExportFailedToast": "导出报告失败: {error}",
-    "webhookTestTitle": "Vexel Webhook 连通性测试 — {name}",
-    "webhookTestBody": "工作区 **{name}** Webhook 通道已就绪。",
-    "webhookSuccessToast": "Webhook 测试成功 (HTTP {code})",
-    "webhookFailedToast": "Webhook 发送失败: {error}",
-    "webhookErrorToast": "Webhook 测试异常: {error}",
-    "pipelineHeading": "Unity / 游戏工程一键同步管线",
-    "pipelineDesc": "支持前缀路径映射、透明裁边、居中 4px 补齐、Unity .meta 九宫格无损回写与覆盖前自动备份。",
-    "saveConfigBtn": "保存配置",
-    "previewBtn": "Dry-Run 预览",
-    "executeBtn": "执行同步",
-    "targetRootPlaceholder": "目标引擎资产根目录，例如 D:\\Projects\\MyGame\\Assets\\Art",
-    "pickFolderBtn": "选择目录",
-    "filterApproved": "仅同步：已放行",
-    "filterPending": "仅同步：待审核",
-    "filterSynced": "重新同步：已同步",
-    "optTrimTransparent": "PNG 自动透明裁边",
-    "optAlign4": "居中补齐 4px 倍数",
-    "optWriteUnityMeta": "无损回写 Unity .meta 九宫格",
-    "optBackup": "覆盖前自动备份",
-    "optAutoMarkSynced": "同步后自动回写「已同步」",
-    "optFlat": "扁平导出（忽略子目录）",
-    "mappingsHeading": "目录前缀映射规则（源相对路径前缀 → 工程相对路径前缀）",
-    "addMappingBtn": "新增映射",
-    "sourcePrefixPlaceholder": "源前缀（如 ui/icons）",
-    "targetPrefixPlaceholder": "目标前缀（如 Assets/UI/Icons）",
-    "previewSummary": "Dry-Run 预览：共 {total} 项（新增 {added} / 覆盖 {overwritten} / .meta 回写 {meta}）",
-    "notWrittenPill": "未写入磁盘",
-    "itemOverwrite": "覆盖",
-    "itemNew": "新增",
-    "execSummary": "同步完成：新增 {exported} · 覆盖 {overwritten} · 相同跳过 {skipped} · 失败 {failed} · Unity .meta 更新 {meta}",
-    "backupDirLabel": "覆盖前备份目录：{dir}",
-    "reportHeading": "独立变更与返修审核报告",
-    "reportDesc": "生成零外部依赖的深色 HTML 交互报告或 Markdown 清单，可直接发给外包/策划/程序确认返修项。",
-    "exportHtmlBtn": "导出独立 HTML 报告",
-    "exportMdBtn": "导出 Markdown 清单",
-    "recentLogsHeading": "最近同步记录",
-    "webhookHeading": "Webhook 群机器人通知",
-    "webhookAutoSend": "同步后自动推送",
-    "webhookFeishu": "飞书 / Lark",
-    "webhookWeCom": "企业微信",
-    "webhookDingTalk": "钉钉",
-    "webhookGeneric": "通用 JSON",
-    "testWebhookBtn": "发送测试通知"
   }
 }

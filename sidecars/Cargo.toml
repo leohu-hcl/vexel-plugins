@@ -1,12 +1,15 @@
 [workspace]
 resolver = "2"
 members = [
+    "sidecar-common",
     "ocr-sidecar",
     "review-sidecar",
+    "lint-sidecar",
+    "unity-sync-sidecar",
 ]
 
 [workspace.package]
-version = "2.2.0"
+version = "3.0.0-rc.1"
 edition = "2021"
 authors = ["Vexel"]
 license = "MIT"

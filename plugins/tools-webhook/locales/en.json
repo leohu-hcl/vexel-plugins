@@ -1,0 +1,53 @@
+{
+  "$manifest": {
+    "name": "Team Webhook Notifier",
+    "description": "Lightweight Node sidecar notification hub supporting Feishu/Lark, WeCom, DingTalk, and Generic JSON webhooks with global default and per-workspace overrides. Configures cleanly in General Settings and serves all plugins via the notify.send Intent.",
+    "tags": ["Tier 2 Sidecar", "Webhook", "Notifications"],
+    "contributes": {
+      "settingsSections": {
+        "tools-webhook.settings": {
+          "title": "Team Webhook Notifications"
+        }
+      },
+      "commands": {
+        "tools-webhook.configure": {
+          "title": "Configure Team Webhook Notifications"
+        }
+      }
+    }
+  },
+  "settings": {
+    "sectionTitle": "Team Webhook Notifications"
+  },
+  "command": {
+    "configure": "Configure Team Webhook Notifications",
+    "category": "Notifications"
+  },
+  "webhook": {
+    "heading": "Team Webhook Notification Channel",
+    "desc": "Unified Feishu / WeCom / DingTalk / Generic JSON delivery hub shared by Review Gate, Asset Lint, Unity Export, and other plugins.",
+    "scopeGlobal": "Global Default",
+    "scopeWorkspace": "Per-Workspace",
+    "noWorkspaces": "No workspaces registered yet — configure the Global Default channel first.",
+    "overrideActive": "Workspace Override",
+    "inheritingGlobal": "Inheriting Global",
+    "clearOverrideBtn": "Reset to Global",
+    "enabledLabel": "Enable this channel for automatic plugin notifications",
+    "kindFeishu": "Feishu / Lark",
+    "kindWeCom": "WeCom",
+    "kindDingTalk": "DingTalk",
+    "kindGeneric": "Generic JSON",
+    "saveBtn": "Save Settings",
+    "testBtn": "Send Test Notification",
+    "savedToast": "Webhook settings saved",
+    "saveFailedToast": "Failed to save webhook settings: {error}",
+    "clearedOverrideToast": "Cleared workspace override; now inheriting global default",
+    "testTitle": "Vexel Webhook Connectivity Test — {name}",
+    "testBody": "Webhook channel for **{name}** is ready.",
+    "testSuccessToast": "Webhook test succeeded (HTTP {code})",
+    "testFailedToast": "Webhook delivery failed: {error}",
+    "testErrorToast": "Webhook test error: {error}",
+    "recentLogs": "Recent Deliveries",
+    "logFailed": "Failed"
+  }
+}

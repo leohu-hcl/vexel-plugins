@@ -5,9 +5,7 @@ use globset::{Glob, GlobSet, GlobSetBuilder};
 use image::GenericImageView;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-
-use crate::models::{AssetEntry, AssetKind};
-use crate::models::extension_lower;
+use sidecar_common::{extension_lower, AssetEntry, AssetKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -32,7 +30,7 @@ pub struct LintRules {
     /// Max single edge resolution in pixels (0 = disabled).
     #[serde(default = "default_max_resolution")]
     pub max_resolution: u32,
-    /// Max transparent border area ratio in % (0 = disabled, e.g. 35 = warn if >35% wasted alpha margin).
+    /// Max transparent border area ratio in % (0 = disabled, e.g. 40 = warn if >40% wasted alpha margin).
     #[serde(default = "default_max_transparent_margin_pct")]
     pub max_transparent_margin_pct: u32,
     /// Forbid non-ASCII characters (such as CJK) in filenames/paths.
@@ -142,7 +140,7 @@ pub struct LintGovernanceReport {
     pub issues: Vec<LintIssue>,
 }
 
-fn compile_globs(patterns: &[String]) -> GlobSet {
+pub fn compile_globs(patterns: &[String]) -> GlobSet {
     let mut builder = GlobSetBuilder::new();
     for raw in patterns {
         let p = raw.trim().replace('\\', "/");
@@ -164,7 +162,26 @@ fn compile_globs(patterns: &[String]) -> GlobSet {
 fn is_invalid_path_char(c: char) -> bool {
     matches!(
         c,
-        ' ' | '\t' | '#' | '%' | '&' | '{' | '}' | '<' | '>' | '*' | '?' | '$' | '!' | '\'' | '"' | ':' | '@' | '+' | '`' | '|' | '='
+        ' ' | '\t'
+            | '#'
+            | '%'
+            | '&'
+            | '{'
+            | '}'
+            | '<'
+            | '>'
+            | '*'
+            | '?'
+            | '$'
+            | '!'
+            | '\''
+            | '"'
+            | ':'
+            | '@'
+            | '+'
+            | '`'
+            | '|'
+            | '='
     )
 }
 
@@ -213,6 +230,20 @@ pub fn compute_transparent_margin_pct(path: &Path) -> Option<(u32, u32, u32, u32
     Some((pct, w, h, tight_w, tight_h))
 }
 
+pub fn check_single_asset(
+    entry: &AssetEntry,
+    disk_path: Option<PathBuf>,
+    rules: &LintRules,
+) -> (bool, Vec<LintIssue>) {
+    let skip_set = compile_globs(&rules.skip_lint_globs);
+    let rel = entry.asset_ref.rel_path.replace('\\', "/");
+    if skip_set.is_match(&rel) {
+        return (true, Vec::new());
+    }
+    let align_exempt = compile_globs(&rules.align_exempt_globs);
+    (false, lint_single_entry(entry, disk_path, rules, &align_exempt))
+}
+
 fn lint_single_entry(
     entry: &AssetEntry,
     disk_path: Option<PathBuf>,
@@ -252,14 +283,20 @@ fn lint_single_entry(
                 rel_path: rel.clone(),
                 rule_code: "MAX_FILE_SIZE_EXCEEDED".into(),
                 severity: LintSeverity::Error,
-                message: format!("文件体积超标 ({actual_kb} KB > {} KB)", rules.max_file_size_kb),
+                message: format!(
+                    "文件体积超标 ({actual_kb} KB > {} KB)",
+                    rules.max_file_size_kb
+                ),
                 detail: "请压缩贴图、拆分大图集或调整该类资源的体积阈值".into(),
             });
         }
     }
 
     let is_image_like = entry.kind == AssetKind::Image
-        || matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "tga" | "bmp" | "gif");
+        || matches!(
+            ext.as_str(),
+            "png" | "jpg" | "jpeg" | "webp" | "tga" | "bmp" | "gif"
+        );
 
     if is_image_like {
         if let (Some(w), Some(h)) = (entry.width, entry.height) {
@@ -268,10 +305,7 @@ fn lint_single_entry(
                     rel_path: rel.clone(),
                     rule_code: "MAX_RESOLUTION_EXCEEDED".into(),
                     severity: LintSeverity::Error,
-                    message: format!(
-                        "分辨率超限 ({w}×{h}，上限 {}px)",
-                        rules.max_resolution
-                    ),
+                    message: format!("分辨率超限 ({w}×{h}，上限 {}px)", rules.max_resolution),
                     detail: "建议缩放到规范最大边长以内，避免移动端显存暴涨".into(),
                 });
             }
@@ -284,7 +318,8 @@ fn lint_single_entry(
                         rule_code: "NOT_MULTIPLE_OF_4".into(),
                         severity: LintSeverity::Warning,
                         message: format!("尺寸非 4 的倍数 ({w}×{h})"),
-                        detail: "ETC2/ASTC/DXT 硬件压缩要求 4px 对齐；导出时可启用自动 4px 补齐".into(),
+                        detail: "ETC2/ASTC/DXT 硬件压缩要求 4px 对齐；导出时可启用自动 4px 补齐"
+                            .into(),
                     });
                 } else if rules.require_even_dimensions && (w % 2 != 0 || h % 2 != 0) {
                     out.push(LintIssue {
@@ -477,5 +512,81 @@ where
             duplicate_groups,
         },
         issues,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Rgba, RgbaImage};
+    use sidecar_common::{AssetLocator, AssetRef};
+    use std::collections::BTreeMap;
+    use std::fs;
+
+    #[test]
+    fn lint_detects_odd_non_ascii_margin_and_duplicates() {
+        let tmp = std::env::temp_dir().join("vexel_lint_sidecar_unit_test");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let img_path = tmp.join("big_margin.png");
+        let mut img = RgbaImage::from_pixel(100, 100, Rgba([0, 0, 0, 0]));
+        for y in 45..55 {
+            for x in 45..55 {
+                img.put_pixel(x, y, Rgba([255, 0, 0, 255]));
+            }
+        }
+        img.save(&img_path).unwrap();
+
+        let make_entry = |rel: &str, w: u32, h: u32, hash: &str| AssetEntry {
+            asset_ref: AssetRef {
+                workspace_id: "ws_1".into(),
+                rel_path: rel.into(),
+                revision_id: None,
+                content_hash: Some(hash.into()),
+                locator: AssetLocator::Disk {
+                    abs_path: img_path.to_string_lossy().to_string(),
+                },
+            },
+            kind: AssetKind::Image,
+            mime_type: "image/png".into(),
+            size_bytes: 2048,
+            modified_ms: 1,
+            width: Some(w),
+            height: Some(h),
+            metadata_only: false,
+            extra: BTreeMap::new(),
+        };
+
+        let entries = vec![
+            make_entry("ui/中文 icon.png", 101, 100, "sha_dup"),
+            make_entry("ui/copy_icon.png", 100, 100, "sha_dup"),
+        ];
+
+        let rep = run_lint_and_governance(
+            "ws_1",
+            &entries,
+            |_| Some(img_path.clone()),
+            &LintRules::default(),
+        );
+        assert_eq!(rep.summary.duplicate_group_count, 1);
+        assert!(rep
+            .issues
+            .iter()
+            .any(|i| i.rule_code == "FILENAME_NON_ASCII"));
+        assert!(rep
+            .issues
+            .iter()
+            .any(|i| i.rule_code == "FILENAME_INVALID_CHARS"));
+        assert!(rep
+            .issues
+            .iter()
+            .any(|i| i.rule_code == "NON_EVEN_DIMENSIONS"));
+        assert!(rep
+            .issues
+            .iter()
+            .any(|i| i.rule_code == "EXCESSIVE_TRANSPARENT_MARGIN"));
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

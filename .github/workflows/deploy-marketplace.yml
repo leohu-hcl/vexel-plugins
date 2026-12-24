@@ -3,9 +3,42 @@ name: Deploy Marketplace
 on:
   push:
     branches: [main]
+    tags:
+      - "v*-*"
+      - "pre-*"
   repository_dispatch:
     types: [publish-plugin]
   workflow_dispatch:
+    inputs:
+      channel:
+        description: "Publish channel: stable (default) or prerelease"
+        type: choice
+        default: stable
+        options:
+          - stable
+          - prerelease
+      version_suffix:
+        description: "Optional SemVer pre-release suffix when channel=prerelease (e.g. rc.1, beta.1)"
+        required: false
+        default: ""
+      bump_patch:
+        description: "Auto-increment patch version when applying version_suffix (so 1.0.0 -> 1.0.1-rc.1 > 1.0.0)"
+        type: boolean
+        required: false
+        default: true
+      only_plugins:
+        description: "Optional comma-separated plugin dirs or IDs to build (empty = all)"
+        required: false
+        default: ""
+      release_notes:
+        description: "Optional short release notes displayed on pre-release cards"
+        required: false
+        default: ""
+      prune_prereleases:
+        description: "Clear previously published pre-release entries (stable channel only)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -16,11 +49,84 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
-env:
-  SIDECAR_RELEASE_TAG: sidecars-v2.3.0
-
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.meta.outputs.channel }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      sidecar_release_tag: ${{ steps.meta.outputs.sidecar_release_tag }}
+      version_suffix: ${{ steps.meta.outputs.version_suffix }}
+      bump_patch: ${{ steps.meta.outputs.bump_patch }}
+      only_plugins: ${{ steps.meta.outputs.only_plugins }}
+      release_notes: ${{ steps.meta.outputs.release_notes }}
+      prune_prereleases: ${{ steps.meta.outputs.prune_prereleases }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Resolve channel and release metadata
+        id: meta
+        shell: bash
+        run: |
+          PKG_VER=$(node -p "require('./package.json').version")
+          CHANNEL="stable"
+          IS_PRE="false"
+          SUFFIX=""
+          BUMP_PATCH="false"
+          ONLY_PLUGINS=""
+          NOTES=""
+          PRUNE="false"
+
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            CHANNEL="prerelease"
+            IS_PRE="true"
+            RELEASE_TAG="sidecars-${TAG}"
+            if [[ "${TAG}" == v*-* ]]; then
+              SUFFIX="${TAG#*-}"
+            elif [[ "${TAG}" == pre-* ]]; then
+              SUFFIX="pre.${TAG#pre-}"
+            fi
+            BUMP_PATCH="true"
+          elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            CHANNEL="${{ inputs.channel }}"
+            SUFFIX="${{ inputs.version_suffix }}"
+            BUMP_PATCH="${{ inputs.bump_patch }}"
+            ONLY_PLUGINS="${{ inputs.only_plugins }}"
+            NOTES="${{ inputs.release_notes }}"
+            PRUNE="${{ inputs.prune_prereleases }}"
+            if [ "${CHANNEL}" = "prerelease" ]; then
+              IS_PRE="true"
+              SAFE_SUFFIX=$(echo "${SUFFIX:-run${GITHUB_RUN_NUMBER}}" | tr -c 'A-Za-z0-9._-' '-')
+              RELEASE_TAG="sidecars-v${PKG_VER}-${SAFE_SUFFIX}"
+            else
+              RELEASE_TAG="sidecars-v${PKG_VER}"
+            fi
+          else
+            RELEASE_TAG="sidecars-v${PKG_VER}"
+            if [[ "${PKG_VER}" == *-* ]]; then
+              IS_PRE="true"
+            fi
+          fi
+
+          echo "channel=${CHANNEL}" >> "${GITHUB_OUTPUT}"
+          echo "is_prerelease=${IS_PRE}" >> "${GITHUB_OUTPUT}"
+          echo "sidecar_release_tag=${RELEASE_TAG}" >> "${GITHUB_OUTPUT}"
+          echo "version_suffix=${SUFFIX}" >> "${GITHUB_OUTPUT}"
+          echo "bump_patch=${BUMP_PATCH}" >> "${GITHUB_OUTPUT}"
+          echo "only_plugins=${ONLY_PLUGINS}" >> "${GITHUB_OUTPUT}"
+          echo "prune_prereleases=${PRUNE}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "release_notes<<EOF_NOTES"
+            printf '%s\n' "${NOTES}"
+            echo "EOF_NOTES"
+          } >> "${GITHUB_OUTPUT}"
+
+          echo "Resolved: channel=${CHANNEL}, prerelease=${IS_PRE}, release_tag=${RELEASE_TAG}, suffix=${SUFFIX}, bump_patch=${BUMP_PATCH}, only=${ONLY_PLUGINS}"
+
   build-native-sidecars:
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -56,31 +162,85 @@ jobs:
         with:
           workspaces: sidecars
 
-      - name: Build release native sidecars (OCR + Review)
+      - name: Build release native sidecars (OCR + Review + Lint + Unity Export)
         run: cargo build --release --manifest-path sidecars/Cargo.toml
 
       - name: Pack native .vpkg packages (${{ matrix.platform }})
         shell: bash
+        env:
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+          VERSION_SUFFIX: ${{ needs.prepare.outputs.version_suffix }}
+          BUMP_PATCH: ${{ needs.prepare.outputs.bump_patch }}
+          ONLY_PLUGINS: ${{ needs.prepare.outputs.only_plugins }}
+          RELEASE_NOTES: ${{ needs.prepare.outputs.release_notes }}
         run: |
-          node scripts/pack-native-plugin.mjs \
-            --plugin tools-ocr \
-            --platform "${{ matrix.platform }}" \
-            --binary "sidecars/target/release/vexel-ocr-sidecar${{ matrix.ext }}" \
-            --out-dir dist-native
-          node scripts/pack-native-plugin.mjs \
-            --plugin workflow-review \
-            --platform "${{ matrix.platform }}" \
-            --binary "sidecars/target/release/vexel-review-sidecar${{ matrix.ext }}" \
-            --out-dir dist-native
+          mkdir -p dist-native
+          should_pack() {
+            local dir="$1"
+            local pid="$2"
+            if [ -n "${ONLY_PLUGINS}" ]; then
+              IFS=',' read -ra ITEMS <<< "${ONLY_PLUGINS}"
+              for it in "${ITEMS[@]}"; do
+                local trimmed=$(echo "${it}" | xargs)
+                if [ "${trimmed}" = "${dir}" ] || [ "${trimmed}" = "${pid}" ]; then
+                  return 0
+                fi
+              done
+              return 1
+            fi
+            # When pushing a pre-release package.json (e.g. 3.0.0-rc.1) on main (channel=stable/auto),
+            # only upload pre-release native sidecars to the pre-release GitHub Release so unchanged
+            # stable native plugins (such as tools-ocr) stay pinned to their stable Release URLs.
+            if [ "${CHANNEL}" = "stable" ] && [ "${IS_PRERELEASE}" = "true" ]; then
+              local is_manifest_pre=$(node -e 'const m = require("./plugins/" + process.argv[1] + "/manifest.json"); console.log(Boolean(m.prerelease || String(m.version || "").includes("-")));' "${dir}")
+              if [ "${is_manifest_pre}" != "true" ]; then
+                return 1
+              fi
+            fi
+            return 0
+          }
+
+          pack_one() {
+            local dir="$1"
+            local pid="$2"
+            local bin="$3"
+            if ! should_pack "${dir}" "${pid}"; then
+              echo "[skip-native] ${dir} (filtered out by only_plugins)"
+              return 0
+            fi
+            local extra_args=(--channel "${CHANNEL}")
+            if [ -n "${VERSION_SUFFIX}" ]; then
+              extra_args+=(--version-suffix "${VERSION_SUFFIX}")
+            fi
+            if [ "${BUMP_PATCH}" = "true" ]; then
+              extra_args+=(--bump-patch)
+            fi
+            if [ -n "${RELEASE_NOTES}" ]; then
+              extra_args+=(--release-notes "${RELEASE_NOTES}")
+            fi
+            node scripts/pack-native-plugin.mjs \
+              --plugin "${dir}" \
+              --platform "${{ matrix.platform }}" \
+              --binary "sidecars/target/release/${bin}${{ matrix.ext }}" \
+              --out-dir dist-native \
+              "${extra_args[@]}"
+          }
+
+          pack_one "tools-ocr" "vexel.tools.ocr" "vexel-ocr-sidecar"
+          pack_one "workflow-review" "vexel.workflow.review" "vexel-review-sidecar"
+          pack_one "tools-lint" "vexel.tools.lint" "vexel-lint-sidecar"
+          pack_one "export-unity" "vexel.export.unity" "vexel-unity-sync-sidecar"
 
       - name: Upload native sidecar artifact
         uses: actions/upload-artifact@v7
         with:
           name: native-${{ matrix.platform }}
           path: dist-native/*
+          if-no-files-found: ignore
 
   build:
-    needs: build-native-sidecars
+    needs: [prepare, build-native-sidecars]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -97,6 +257,7 @@ jobs:
 
       - name: Download compiled native sidecar artifacts
         uses: actions/download-artifact@v8
+        continue-on-error: true
         with:
           pattern: native-*
           path: dist-native
@@ -105,20 +266,78 @@ jobs:
       - name: Publish native sidecar .vpkg files to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIDECAR_RELEASE_TAG: ${{ needs.prepare.outputs.sidecar_release_tag }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+          RELEASE_NOTES: ${{ needs.prepare.outputs.release_notes }}
         run: |
-          if gh release view "$SIDECAR_RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$SIDECAR_RELEASE_TAG" dist-native/*.vpkg --clobber
+          shopt -s nullglob
+          VPKGS=(dist-native/*.vpkg)
+          if [ ${#VPKGS[@]} -eq 0 ]; then
+            echo "No native sidecar .vpkg files built in this run; skipping GitHub Release upload."
+            exit 0
+          fi
+          if gh release view "${SIDECAR_RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${SIDECAR_RELEASE_TAG}" "${VPKGS[@]}" --clobber
           else
-            gh release create "$SIDECAR_RELEASE_TAG" dist-native/*.vpkg \
-              --title "Vexel Native Sidecars ($SIDECAR_RELEASE_TAG)" \
-              --notes "Prebuilt cross-platform Rust Sidecar .vpkg packages (vexel.tools.ocr & vexel.workflow.review)."
+            PRE_FLAG=()
+            TITLE="Vexel Native Sidecars (${SIDECAR_RELEASE_TAG})"
+            NOTES="${RELEASE_NOTES:-Prebuilt cross-platform Rust Sidecar .vpkg packages (tools-ocr, workflow-review, tools-lint, export-unity).}"
+            if [ "${IS_PRERELEASE}" = "true" ]; then
+              PRE_FLAG+=(--prerelease)
+              TITLE="Vexel Native Sidecars Pre-release (${SIDECAR_RELEASE_TAG})"
+            fi
+            gh release create "${SIDECAR_RELEASE_TAG}" "${VPKGS[@]}" \
+              --title "${TITLE}" \
+              --notes "${NOTES}" \
+              "${PRE_FLAG[@]}"
+          fi
+
+      - name: Fetch live marketplace index for dual-track merge
+        run: |
+          BASE_URL=$(node -p "require('./catalog.json').baseUrl.replace(/\/+$/, '')")
+          if curl -fsSL "${BASE_URL}/marketplace-index.json" -o live-base-index.json; then
+            echo "Fetched live base index from ${BASE_URL}/marketplace-index.json"
+          else
+            echo "No existing live marketplace-index.json found (first deployment); proceeding without base index."
+            rm -f live-base-index.json
           fi
 
       - name: Build .vpkg packages and marketplace-index.json
+        env:
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          SIDECAR_RELEASE_TAG: ${{ needs.prepare.outputs.sidecar_release_tag }}
+          VERSION_SUFFIX: ${{ needs.prepare.outputs.version_suffix }}
+          BUMP_PATCH: ${{ needs.prepare.outputs.bump_patch }}
+          ONLY_PLUGINS: ${{ needs.prepare.outputs.only_plugins }}
+          RELEASE_NOTES: ${{ needs.prepare.outputs.release_notes }}
+          PRUNE_PRERELEASES: ${{ needs.prepare.outputs.prune_prereleases }}
         run: |
-          node scripts/build-marketplace.mjs \
-            --native-manifests dist-native \
+          ARGS=(
             --release-base-url "https://github.com/${{ github.repository }}/releases/download/${SIDECAR_RELEASE_TAG}"
+            --channel "${CHANNEL}"
+          )
+          if [ -d dist-native ]; then
+            ARGS+=(--native-manifests dist-native)
+          fi
+          if [ -f live-base-index.json ]; then
+            ARGS+=(--base-index live-base-index.json)
+          fi
+          if [ -n "${VERSION_SUFFIX}" ]; then
+            ARGS+=(--version-suffix "${VERSION_SUFFIX}")
+          fi
+          if [ "${BUMP_PATCH}" = "true" ]; then
+            ARGS+=(--bump-patch)
+          fi
+          if [ -n "${ONLY_PLUGINS}" ]; then
+            ARGS+=(--only-plugins "${ONLY_PLUGINS}")
+          fi
+          if [ -n "${RELEASE_NOTES}" ]; then
+            ARGS+=(--release-notes "${RELEASE_NOTES}")
+          fi
+          if [ "${PRUNE_PRERELEASES}" = "true" ]; then
+            ARGS+=(--prune-prereleases)
+          fi
+          node scripts/build-marketplace.mjs "${ARGS[@]}"
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v4

@@ -1,0 +1,46 @@
+{
+  "id": "vexel.tools.webhook",
+  "name": "群机器人 Webhook 通知中心",
+  "version": "1.0.0-rc.1",
+  "prerelease": true,
+  "releaseNotes": "独立群机器人通知中心：在「设置 → 通用」零侧栏配置，通过 notify.send Intent 供全生态插件复用。",
+  "apiVersion": "1.0",
+  "tier": "external_bridge",
+  "author": "Vexel",
+  "description": "轻量 Node Sidecar 通知中心：支持飞书 / 企业微信 / 钉钉 / 通用 JSON Webhook，提供全局默认与工作区专属通道配置；在通用设置中零导航栏干扰配置，并通过 notify.send Intent 供审核门禁、切图体检、Unity 同步等全生态插件复用。",
+  "frontend": {
+    "entry": "frontend/index.mjs",
+    "style": "frontend/style.css"
+  },
+  "backend": {
+    "protocol": "jsonrpc-stdio",
+    "entry": {
+      "windows-x86_64": "backend/webhook-sidecar.mjs",
+      "macos-aarch64": "backend/webhook-sidecar.mjs",
+      "linux-x86_64": "backend/webhook-sidecar.mjs",
+      "any": "backend/webhook-sidecar.mjs"
+    },
+    "idleTimeoutSec": 180,
+    "provides": ["webhook"]
+  },
+  "locales": {
+    "default": "zh-CN",
+    "supported": ["zh-CN", "en"],
+    "dir": "locales"
+  },
+  "activationEvents": ["onStartup"],
+  "capabilities": [
+    "http:fetch",
+    "process:sidecar",
+    "ui:toast"
+  ],
+  "tags": ["Tier 2 Sidecar", "Webhook", "Notifications"],
+  "contributes": {
+    "settingsSections": [
+      { "id": "tools-webhook.settings", "title": "群机器人 Webhook 通知", "scope": "general", "order": 40 }
+    ],
+    "commands": [
+      { "id": "tools-webhook.configure", "title": "配置群机器人 Webhook 通知" }
+    ]
+  }
+}

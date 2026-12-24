@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ClipboardCheck, Database } from "lucide-react";
 import { bindPluginText, usePluginI18n } from "@vexel/plugin-i18n";
 import zhFallback from "../locales/zh-CN.json";
-import type { PluginContext, ReviewStatus } from "./types";
+import type { PluginContext, ReviewRecordView, ReviewStatus } from "./types";
 import { callReviewRpc } from "./reviewClient";
 import { emitReviewLocalUpdates, type ReviewRecordUpdate } from "./reviewEvents";
 import { makeReviewWorkflowView } from "./ReviewWorkflowView";
@@ -11,11 +11,28 @@ import { makeReviewInspectorPanel } from "./ReviewInspectorPanel";
 interface ApplyReviewVerdictPayload {
   workspaceId: string;
   relPath: string;
-  contentHash: string;
+  contentHash?: string;
   status: ReviewStatus;
   humanNote?: string;
   consumerNote?: string;
   actor?: string;
+}
+
+interface BatchApplyReviewVerdictPayload {
+  workspaceId: string;
+  items: {
+    relPath: string;
+    contentHash?: string;
+    status: ReviewStatus;
+    humanNote?: string;
+    consumerNote?: string;
+  }[];
+  actor?: string;
+}
+
+interface QueryRecordsPayload {
+  workspaceId: string;
+  status?: ReviewStatus;
 }
 
 async function ensureSharedIcons() {
@@ -85,7 +102,7 @@ const workflowReviewPlugin = {
 
     ctx.registerIntent("review.applyVerdict", async (raw: unknown) => {
       const payload = raw as ApplyReviewVerdictPayload | undefined;
-      if (!payload?.workspaceId || !payload.relPath || !payload.status) return;
+      if (!payload?.workspaceId || !payload.relPath || !payload.status) return null;
       const saved = await callReviewRpc<ReviewRecordUpdate>(ctx, "set", {
         workspaceId: payload.workspaceId,
         relPath: payload.relPath,
@@ -96,6 +113,44 @@ const workflowReviewPlugin = {
         actor: payload.actor ?? "agent",
       });
       emitReviewLocalUpdates(ctx, payload.workspaceId, [saved]);
+      return saved;
+    });
+
+    ctx.registerIntent("review.batchApplyVerdict", async (raw: unknown) => {
+      const payload = raw as BatchApplyReviewVerdictPayload | undefined;
+      if (!payload?.workspaceId || !Array.isArray(payload.items) || payload.items.length === 0) {
+        return [];
+      }
+      const saved = await callReviewRpc<ReviewRecordUpdate[]>(ctx, "batchSet", {
+        workspaceId: payload.workspaceId,
+        items: payload.items.map((it) => ({
+          relPath: it.relPath,
+          contentHash: it.contentHash ?? "",
+          status: it.status,
+          ...(it.humanNote !== undefined ? { humanNote: it.humanNote } : {}),
+          ...(it.consumerNote !== undefined ? { consumerNote: it.consumerNote } : {}),
+        })),
+        actor: payload.actor ?? "sync",
+      });
+      emitReviewLocalUpdates(ctx, payload.workspaceId, saved);
+      return saved;
+    });
+
+    ctx.registerIntent("review.queryRecords", async (raw: unknown) => {
+      const payload = raw as QueryRecordsPayload | undefined;
+      if (!payload?.workspaceId) return [];
+      return await callReviewRpc<ReviewRecordView[]>(ctx, "listRecords", {
+        workspaceId: payload.workspaceId,
+        ...(payload.status ? { status: payload.status } : {}),
+      });
+    });
+
+    ctx.registerIntent("review.queryLegacyConfig", async (raw: unknown) => {
+      const payload = raw as { workspaceId?: string } | undefined;
+      if (!payload?.workspaceId) return null;
+      return await callReviewRpc<Record<string, unknown> | null>(ctx, "getLegacyConfig", {
+        workspaceId: payload.workspaceId,
+      });
     });
 
     ctx.registerInspectorPanel({

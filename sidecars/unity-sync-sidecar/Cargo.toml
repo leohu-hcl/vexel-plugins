@@ -1,0 +1,19 @@
+[package]
+name = "vexel-unity-sync-sidecar"
+description = "Vexel Tier 2 JSON-RPC 2.0 Unity asset export and sync pipeline sidecar (trim, 4px align, .meta 9-slice write-back, backups)."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "vexel-unity-sync-sidecar"
+path = "src/main.rs"
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "tga", "exr"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sidecar-common = { path = "../sidecar-common" }
+uuid = { version = "1", features = ["v4", "serde"] }

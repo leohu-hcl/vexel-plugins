@@ -7,6 +7,8 @@ Thumbs.db
 desktop.ini
 *.tmp
 .tmp-tw-*.css
+.tmp-base-stage-*/
+live-base-index.json
 plugins/viewer-spine/frontend/index.mjs
 plugins/viewer-spine/frontend/chunks/
 plugins/workflow-agent/frontend/index.mjs
@@ -16,3 +18,8 @@ plugins/tools-ocr/frontend/
 plugins/tools-ocr/backend/
 plugins/workflow-review/frontend/
 plugins/workflow-review/backend/
+plugins/tools-lint/frontend/
+plugins/tools-lint/backend/
+plugins/export-unity/frontend/
+plugins/export-unity/backend/
+plugins/tools-webhook/frontend/

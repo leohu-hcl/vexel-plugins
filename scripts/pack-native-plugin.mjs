@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 /**
- * Packs a native Tier 2 Rust Sidecar plugin (`tools-ocr` / `workflow-review`) for a specific platform:
+ * Packs a native Tier 2 Rust Sidecar plugin (`tools-ocr` / `workflow-review` / `tools-lint` / `export-unity`)
+ * for a specific platform, supporting both stable and pre-release channels:
  *   node scripts/pack-native-plugin.mjs \
  *     --plugin tools-ocr \
  *     --platform windows-x86_64 \
  *     --binary sidecars/target/release/vexel-ocr-sidecar.exe \
- *     --out-dir dist/native
+ *     --out-dir dist/native \
+ *     [--channel stable|prerelease] \
+ *     [--version-suffix rc.1] \
+ *     [--bump-patch] \
+ *     [--release-notes "..."]
  */
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -19,14 +24,42 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i].startsWith("--")) {
-      const k = argv[i].slice(2);
-      const v = argv[i + 1];
-      args[k] = v;
-      i++;
+    const token = argv[i];
+    if (token.startsWith("--")) {
+      const k = token.slice(2);
+      const next = argv[i + 1];
+      if (!next || next.startsWith("--")) {
+        args[k] = "true";
+      } else {
+        args[k] = next;
+        i++;
+      }
     }
   }
   return args;
+}
+
+function isSemverPrerelease(version) {
+  const clean = String(version || "").trim().replace(/^[vV]/, "").split("+")[0] || "";
+  const idx = clean.indexOf("-");
+  return idx >= 0 && clean.slice(idx + 1).trim().length > 0;
+}
+
+function resolveEffectiveVersion(baseVersion, suffix, bumpPatch) {
+  const trimmed = String(baseVersion || "").trim();
+  const cleanSuffix = String(suffix || "").trim().replace(/^-+/, "");
+  if (!cleanSuffix || isSemverPrerelease(trimmed)) {
+    return trimmed;
+  }
+  let core = trimmed.split("+")[0];
+  if (bumpPatch) {
+    const parts = core.split(".");
+    if (parts.length >= 3 && /^\d+$/.test(parts[2])) {
+      parts[2] = String(Number(parts[2]) + 1);
+      core = parts.join(".");
+    }
+  }
+  return `${core}-${cleanSuffix}`;
 }
 
 const CRC_TABLE = new Uint32Array(256);
@@ -46,9 +79,9 @@ function buildZipArchive(files) {
   const centralParts = [];
   let offset = 0;
 
-  for (const { rel, full, executable } of files) {
+  for (const { rel, full, buffer, executable } of files) {
     const nameBuf = Buffer.from(rel, "utf8");
-    const raw = fs.readFileSync(full);
+    const raw = buffer ?? fs.readFileSync(full);
     const compressed = zlib.deflateRawSync(raw);
     const crc = crc32(raw);
 
@@ -98,9 +131,15 @@ const pluginDirName = args.plugin;
 const platformKey = args.platform;
 const binaryPath = args.binary ? path.resolve(ROOT, args.binary) : "";
 const outDir = path.resolve(ROOT, args["out-dir"] || "dist/native");
+const channel = String(args.channel || "auto").trim().toLowerCase();
+const versionSuffix = String(args["version-suffix"] || "").trim();
+const bumpPatch = args["bump-patch"] === "true";
+const cliReleaseNotes = String(args["release-notes"] || "").trim();
 
 if (!pluginDirName || !platformKey || !binaryPath) {
-  console.error("Usage: node scripts/pack-native-plugin.mjs --plugin <dir> --platform <key> --binary <path> [--out-dir <dir>]");
+  console.error(
+    "Usage: node scripts/pack-native-plugin.mjs --plugin <dir> --platform <key> --binary <path> [--out-dir <dir>] [--channel auto|stable|prerelease] [--version-suffix <suffix>] [--bump-patch] [--release-notes <text>]",
+  );
   process.exit(1);
 }
 
@@ -114,6 +153,14 @@ if (!fs.existsSync(binaryPath)) {
 }
 
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+const effectiveVersion = resolveEffectiveVersion(manifest.version, versionSuffix, bumpPatch);
+const isPrerelease =
+  channel === "prerelease" ||
+  Boolean(manifest.prerelease) ||
+  isSemverPrerelease(effectiveVersion);
+const releaseNotes = cliReleaseNotes || String(manifest.releaseNotes || "").trim();
+const publishedAt = new Date().toISOString();
+
 const buildScript = path.join(pluginDir, "build.mjs");
 if (fs.existsSync(buildScript)) {
   console.log(`[build] plugins/${pluginDirName}/build.mjs`);
@@ -126,7 +173,16 @@ if (!backendRel) {
 }
 
 const files = [];
-files.push({ rel: "manifest.json", full: manifestPath, executable: false });
+if (effectiveVersion !== manifest.version) {
+  const patchedManifest = { ...manifest, version: effectiveVersion };
+  files.push({
+    rel: "manifest.json",
+    buffer: Buffer.from(JSON.stringify(patchedManifest, null, 2) + "\n", "utf8"),
+    executable: false,
+  });
+} else {
+  files.push({ rel: "manifest.json", full: manifestPath, executable: false });
+}
 
 const frontendDir = path.join(pluginDir, "frontend");
 if (fs.existsSync(frontendDir)) {
@@ -175,7 +231,7 @@ files.push({
 files.sort((a, b) => a.rel.localeCompare(b.rel));
 
 fs.mkdirSync(outDir, { recursive: true });
-const safeVer = String(manifest.version).replace(/[^A-Za-z0-9._-]/g, "_");
+const safeVer = String(effectiveVersion).replace(/[^A-Za-z0-9._-]/g, "_");
 const vpkgName = `${pluginDirName}-${safeVer}-${platformKey}.vpkg`;
 const vpkgPath = path.join(outDir, vpkgName);
 const archiveBuf = buildZipArchive(files);
@@ -186,12 +242,15 @@ const meta = {
   id: manifest.id,
   dirName: pluginDirName,
   name: manifest.name,
-  version: manifest.version,
+  version: effectiveVersion,
   tier: manifest.tier,
   author: manifest.author || "Vexel",
   description: manifest.description || "",
   capabilities: manifest.capabilities || [],
   tags: Array.isArray(manifest.tags) ? manifest.tags : ["Tier 2 Sidecar"],
+  prerelease: isPrerelease,
+  ...(releaseNotes ? { releaseNotes } : {}),
+  publishedAt,
   platform: platformKey,
   fileName: vpkgName,
   sha256,
@@ -202,4 +261,6 @@ fs.writeFileSync(
   JSON.stringify(meta, null, 2) + "\n",
   "utf8",
 );
-console.log(`[packed-native] ${vpkgName} (${archiveBuf.length} bytes, sha256=${sha256.slice(0, 12)}…)`);
+console.log(
+  `[packed-native${isPrerelease ? ":pre" : ""}] ${vpkgName} (${archiveBuf.length} bytes, sha256=${sha256.slice(0, 12)}…)`,
+);

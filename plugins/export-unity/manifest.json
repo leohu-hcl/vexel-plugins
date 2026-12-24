@@ -1,0 +1,54 @@
+{
+  "id": "vexel.export.unity",
+  "name": "Unity 资产导出与同步管线",
+  "version": "1.0.0-rc.1",
+  "prerelease": true,
+  "releaseNotes": "独立 Unity 资产导出与同步管线：支持独立导出、画廊右键单文件同步、自动读取画布九宫格回写 .meta 与可选审核/群通知联动。",
+  "apiVersion": "1.0",
+  "tier": "external_bridge",
+  "author": "Vexel",
+  "description": "独立 Rust Sidecar 同步管线：支持路径前缀映射、PNG 自动透明裁边与 4px 居中补齐、覆盖前本地备份、Unity .meta 九宫格无损回写与右键单文件导出；装有审核门禁、九宫格或群机器人插件时自动联动增强。",
+  "frontend": {
+    "entry": "frontend/index.mjs",
+    "style": "frontend/style.css"
+  },
+  "backend": {
+    "protocol": "jsonrpc-stdio",
+    "entry": {
+      "windows-x86_64": "backend/vexel-unity-sync-sidecar.exe",
+      "macos-aarch64": "backend/vexel-unity-sync-sidecar",
+      "macos-x86_64": "backend/vexel-unity-sync-sidecar",
+      "linux-x86_64": "backend/vexel-unity-sync-sidecar"
+    },
+    "idleTimeoutSec": 300,
+    "provides": ["unitySync"]
+  },
+  "locales": {
+    "default": "zh-CN",
+    "supported": ["zh-CN", "en"],
+    "dir": "locales"
+  },
+  "activationEvents": ["onStartup"],
+  "capabilities": [
+    "assets:read",
+    "fs:workspace-read",
+    "fs:workspace-write",
+    "process:sidecar",
+    "ui:toast"
+  ],
+  "tags": ["Tier 2 Sidecar", "Rust Native", "Unity Export"],
+  "contributes": {
+    "activityRail": [
+      { "id": "export-unity", "title": "Unity 同步", "shortLabel": "Unity", "order": 42 }
+    ],
+    "assetActions": [
+      { "id": "export-unity.sync-single", "title": "同步此资产到 Unity", "order": 35 }
+    ],
+    "settingsSections": [
+      { "id": "export-unity.storage", "title": "Unity 同步备份数据", "scope": "storage", "order": 48 }
+    ],
+    "commands": [
+      { "id": "export-unity.open", "title": "打开 Unity 资产导出与同步管线" }
+    ]
+  }
+}

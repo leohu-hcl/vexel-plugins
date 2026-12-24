@@ -1,6 +1,6 @@
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use crate::models::ReviewStatus;
+use sidecar_common::ReviewStatus;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -238,7 +238,7 @@ tr:last-child td {{ border-bottom: none; }}
       <h1>{title_esc}</h1>
       <div class="meta">工作区：<span class="mono">{ws_esc}</span>{sub_esc} · 生成于 <span class="mono">{now}</span></div>
     </div>
-    <div class="meta mono">Vexel V2 Review Report</div>
+    <div class="meta mono">Vexel Review Report</div>
   </header>
   <section class="kpis">
     <div class="kpi"><div class="label">全部条目</div><div class="val">{total}</div></div>

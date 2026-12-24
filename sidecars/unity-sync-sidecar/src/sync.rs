@@ -5,9 +5,7 @@ use std::path::{Path, PathBuf};
 use chrono::Utc;
 use image::{GenericImageView, ImageFormat, Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
-
-
-use crate::models::extension_lower;
+use sidecar_common::{extension_lower, SidecarResult};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +33,8 @@ pub struct ExportSyncConfig {
     pub backup_before_overwrite: bool,
     #[serde(default = "default_true")]
     pub auto_mark_synced: bool,
+    #[serde(default)]
+    pub notify_webhook: bool,
 }
 
 fn default_true() -> bool {
@@ -52,6 +52,7 @@ impl Default for ExportSyncConfig {
             write_unity_meta: true,
             backup_before_overwrite: true,
             auto_mark_synced: true,
+            notify_webhook: false,
         }
     }
 }
@@ -93,6 +94,7 @@ pub struct SyncPreviewResult {
 #[serde(rename_all = "camelCase")]
 pub struct SyncItemOutcome {
     pub rel_path: String,
+    pub content_hash: String,
     pub target_abs_path: String,
     pub status: String, // "exported" | "overwritten" | "skipped_identical" | "failed"
     pub unity_meta_updated: bool,
@@ -113,6 +115,21 @@ pub struct SyncExecutionResult {
     pub backup_dir: Option<String>,
     pub marked_synced_paths: Vec<String>,
     pub items: Vec<SyncItemOutcome>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncHistoryEntry {
+    pub id: String,
+    pub workspace_id: String,
+    pub target_root: String,
+    pub exported_count: usize,
+    pub overwritten_count: usize,
+    pub skipped_identical_count: usize,
+    pub failed_count: usize,
+    pub unity_meta_updated_count: usize,
+    pub backup_dir: Option<String>,
+    pub created_ms: i64,
 }
 
 fn clean_rel_prefix(raw: &str) -> String {
@@ -222,7 +239,7 @@ pub fn parse_nine_slice_from_note(note: &str) -> Option<[u32; 4]> {
 }
 
 /// Losslessly patches `spriteBorder: {x: L, y: B, z: R, w: T}` inside an existing Unity `.meta` file.
-pub fn write_unity_meta_sprite_border(meta_path: &Path, border: [u32; 4]) -> crate::models::SidecarResult<bool> {
+pub fn write_unity_meta_sprite_border(meta_path: &Path, border: [u32; 4]) -> SidecarResult<bool> {
     if !meta_path.is_file() {
         return Ok(false);
     }
@@ -268,12 +285,14 @@ pub fn process_png_for_export(
     source_path: &Path,
     trim_transparent: bool,
     align_multiple_of_4: bool,
-) -> crate::models::SidecarResult<(Vec<u8>, bool)> {
+) -> SidecarResult<(Vec<u8>, bool)> {
     if !trim_transparent && !align_multiple_of_4 {
-        return Ok((fs::read(source_path).map_err(|e| format!("读取文件失败: {e}"))?, false));
+        return Ok((
+            fs::read(source_path).map_err(|e| format!("读取文件失败: {e}"))?,
+            false,
+        ));
     }
-    let img = image::open(source_path)
-        .map_err(|e| format!("读取 PNG 失败: {e}"))?;
+    let img = image::open(source_path).map_err(|e| format!("读取 PNG 失败: {e}"))?;
     let (orig_w, orig_h) = img.dimensions();
     let mut rgba = img.to_rgba8();
     let mut changed = false;
@@ -338,7 +357,10 @@ pub fn process_png_for_export(
     }
 
     if !changed {
-        return Ok((fs::read(source_path).map_err(|e| format!("读取文件失败: {e}"))?, false));
+        return Ok((
+            fs::read(source_path).map_err(|e| format!("读取文件失败: {e}"))?,
+            false,
+        ));
     }
 
     let mut buf = Cursor::new(Vec::new());
@@ -358,7 +380,7 @@ pub fn preview_sync(
     workspace_id: &str,
     config: &ExportSyncConfig,
     items: &[SyncItemInput],
-) -> crate::models::SidecarResult<SyncPreviewResult> {
+) -> SidecarResult<SyncPreviewResult> {
     let target_root_str = config.target_root.trim();
     if target_root_str.is_empty() {
         return Err("未配置同步目标目录（targetRoot）".into());
@@ -416,7 +438,7 @@ pub fn execute_sync(
     backup_base_dir: &Path,
     config: &ExportSyncConfig,
     items: &[SyncItemInput],
-) -> crate::models::SidecarResult<SyncExecutionResult> {
+) -> SidecarResult<SyncExecutionResult> {
     let target_root_str = config.target_root.trim();
     if target_root_str.is_empty() {
         return Err("未配置同步目标目录（targetRoot）".into());
@@ -445,6 +467,7 @@ pub fn execute_sync(
             failed_count += 1;
             outcomes.push(SyncItemOutcome {
                 rel_path: item.rel_path.clone(),
+                content_hash: item.content_hash.clone(),
                 target_abs_path: target_abs_str,
                 status: "failed".into(),
                 unity_meta_updated: false,
@@ -467,11 +490,12 @@ pub fn execute_sync(
                         failed_count += 1;
                         outcomes.push(SyncItemOutcome {
                             rel_path: item.rel_path.clone(),
+                            content_hash: item.content_hash.clone(),
                             target_abs_path: target_abs_str,
                             status: "failed".into(),
                             unity_meta_updated: false,
                             trimmed_or_padded: false,
-                            error: Some(e.to_string()),
+                            error: Some(e),
                         });
                         continue;
                     }
@@ -483,6 +507,7 @@ pub fn execute_sync(
                         failed_count += 1;
                         outcomes.push(SyncItemOutcome {
                             rel_path: item.rel_path.clone(),
+                            content_hash: item.content_hash.clone(),
                             target_abs_path: target_abs_str,
                             status: "failed".into(),
                             unity_meta_updated: false,
@@ -525,6 +550,7 @@ pub fn execute_sync(
                     failed_count += 1;
                     outcomes.push(SyncItemOutcome {
                         rel_path: item.rel_path.clone(),
+                        content_hash: item.content_hash.clone(),
                         target_abs_path: target_abs_str,
                         status: "failed".into(),
                         unity_meta_updated: false,
@@ -539,6 +565,7 @@ pub fn execute_sync(
                 failed_count += 1;
                 outcomes.push(SyncItemOutcome {
                     rel_path: item.rel_path.clone(),
+                    content_hash: item.content_hash.clone(),
                     target_abs_path: target_abs_str,
                     status: "failed".into(),
                     unity_meta_updated: false,
@@ -574,6 +601,7 @@ pub fn execute_sync(
                         item_status = format!("{item_status}_meta_err");
                         outcomes.push(SyncItemOutcome {
                             rel_path: item.rel_path.clone(),
+                            content_hash: item.content_hash.clone(),
                             target_abs_path: target_abs_str,
                             status: item_status,
                             unity_meta_updated: false,
@@ -592,6 +620,7 @@ pub fn execute_sync(
 
         outcomes.push(SyncItemOutcome {
             rel_path: item.rel_path.clone(),
+            content_hash: item.content_hash.clone(),
             target_abs_path: target_abs_str,
             status: item_status,
             unity_meta_updated: meta_updated,
@@ -616,4 +645,71 @@ pub fn execute_sync(
         marked_synced_paths,
         items: outcomes,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+
+    #[test]
+    fn sync_trim_align4_and_unity_meta_writeback() {
+        let tmp = std::env::temp_dir().join(format!("vexel_unity_sync_test_{}", Uuid::new_v4()));
+        let src_dir = tmp.join("src");
+        let dst_dir = tmp.join("unity_assets");
+        let bak_dir = tmp.join("backups");
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::create_dir_all(dst_dir.join("UI")).unwrap();
+
+        let src_png = src_dir.join("btn.png");
+        let mut img = RgbaImage::from_pixel(30, 30, Rgba([0, 0, 0, 0]));
+        for y in 10..15 {
+            for x in 10..15 {
+                img.put_pixel(x, y, Rgba([20, 120, 255, 255]));
+            }
+        }
+        img.save(&src_png).unwrap();
+
+        let dst_meta = dst_dir.join("UI").join("btn.png.meta");
+        fs::write(
+            &dst_meta,
+            "fileFormatVersion: 2\nTextureImporter:\n  spriteBorder: {x: 0, y: 0, z: 0, w: 0}\n",
+        )
+        .unwrap();
+
+        let cfg = ExportSyncConfig {
+            target_root: dst_dir.to_string_lossy().to_string(),
+            mappings: vec![PathMappingRule {
+                source_prefix: "raw".into(),
+                target_prefix: "UI".into(),
+            }],
+            flat: false,
+            trim_transparent: true,
+            align_multiple_of_4: true,
+            write_unity_meta: true,
+            backup_before_overwrite: true,
+            auto_mark_synced: true,
+            notify_webhook: false,
+        };
+
+        let items = vec![SyncItemInput {
+            rel_path: "raw/btn.png".into(),
+            source_path: src_png,
+            content_hash: "sha_1".into(),
+            human_note: "[9-Slice Unity L=12 B=14 R=12 T=16]".into(),
+            nine_slice_override: None,
+        }];
+
+        let res = execute_sync("ws_1", &bak_dir, &cfg, &items).unwrap();
+        assert_eq!(res.exported_count, 1);
+        assert_eq!(res.unity_meta_updated_count, 1);
+
+        let out_img = image::open(dst_dir.join("UI/btn.png")).unwrap();
+        assert_eq!(out_img.dimensions(), (8, 8)); // 5x5 trimmed -> 8x8 padded (multiple of 4)
+
+        let meta_txt = fs::read_to_string(&dst_meta).unwrap();
+        assert!(meta_txt.contains("spriteBorder: {x: 12, y: 14, z: 12, w: 16}"));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }

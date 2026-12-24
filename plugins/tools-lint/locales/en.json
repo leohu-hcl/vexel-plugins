@@ -1,0 +1,102 @@
+{
+  "$manifest": {
+    "name": "Asset Lint & Governance",
+    "description": "Read-only multithreaded Rust asset linter: 7 static rules (size, resolution, even/4px alignment, alpha margin ratio, non-ASCII/unsafe path chars, exempt globs), health score dashboard, heavy assets, duplicate hash groups, and live single-asset inspector.",
+    "tags": ["Tier 2 Sidecar", "Rust Native", "Asset Lint"],
+    "contributes": {
+      "activityRail": {
+        "tools-lint": {
+          "title": "Asset Lint",
+          "shortLabel": "Lint"
+        }
+      },
+      "inspectorPanels": {
+        "tools-lint.asset": {
+          "title": "Asset Lint"
+        }
+      },
+      "commands": {
+        "tools-lint.open": {
+          "title": "Open Asset Lint & Governance Workbench"
+        }
+      }
+    }
+  },
+  "view": {
+    "title": "Asset Lint",
+    "shortLabel": "Lint",
+    "headerTitle": "Asset Lint & Governance",
+    "emptyTitle": "Asset Lint & Governance",
+    "emptyDesc": "Open any local or NAS workspace from the top bar or sidebar first. Read-only multithreaded checks with zero file writes."
+  },
+  "command": {
+    "open": "Open Asset Lint & Governance Workbench",
+    "category": "Asset Tools"
+  },
+  "inspector": {
+    "title": "Asset Lint",
+    "emptyHint": "Select an asset in a workspace to run real-time lint checks against workspace rules.",
+    "checking": "Checking…",
+    "skipped": "Exempt",
+    "passed": "Passed",
+    "issueCount_one": "{count} issue",
+    "issueCount_other": "{count} issues",
+    "issueCount": "{count} issues",
+    "skippedHint": "Matched skip-lint glob pattern; excluded from checks.",
+    "passedHint": "All static lint rules passed for this asset.",
+    "openWorkbenchBtn": "Open Full Lint & Governance Workbench"
+  },
+  "lint": {
+    "rulesSavedToast": "Lint rules saved",
+    "doneToast_one": "Lint complete: health score {score}/100 ({count} issue)",
+    "doneToast_other": "Lint complete: health score {score}/100 ({count} issues)",
+    "doneToast": "Lint complete: health score {score}/100 ({count} issues)",
+    "failedToast": "Asset lint failed: {error}",
+    "rulesHeading": "Asset Lint Rules (7 Static Checks + Exempt Globs)",
+    "rulesDesc": "Works with both plain local folders and CAS snapshots; saved rules drive the workbench, single-asset inspector, and CLI.",
+    "saveRulesBtn": "Save Rules",
+    "runningBtn": "Scanning…",
+    "saveAndRunBtn": "Save & Run Lint",
+    "notifyBtn": "Notify Team",
+    "notifyTitle": "Vexel Asset Lint Report — {name}",
+    "notifyBody": "- Workspace: **{name}**\n- Health Score: **{score}/100** · Errors: {errors} · Warnings: {warnings} · Info: {infos} · Duplicates: {dups}",
+    "notifySentToast": "Lint summary pushed to team webhook",
+    "notifyFailedToast": "Failed to send lint summary: {error}",
+    "maxFileSizeKb": "Max Size KB",
+    "maxResolutionPx": "Max Edge PX",
+    "maxTransparentMarginPct": "Max Alpha Margin %",
+    "ruleEvenDim": "Require even dimensions (2px)",
+    "ruleMult4": "Enforce 4px alignment (ETC2/ASTC)",
+    "ruleAsciiOnly": "Forbid non-ASCII paths",
+    "ruleNoSpacesSpecial": "Forbid spaces & special chars",
+    "skipGlobsLabel": "Skip Lint Globs (comma-separated)",
+    "skipGlobsPlaceholder": "e.g. **/raw/**, **/*.psd",
+    "exemptGlobsLabel": "Alignment Exempt Globs (comma-separated)",
+    "exemptGlobsPlaceholder": "e.g. ui/slices/**, **/btn_*.png",
+    "healthScore": "Health Score",
+    "totalScanned": "Total Scanned",
+    "itemCount_one": "{count} item",
+    "itemCount_other": "{count} items",
+    "itemCount": "{count} items",
+    "errorCount": "Errors",
+    "warningCount": "Warnings",
+    "duplicateWaste": "Duplicate Waste",
+    "groupCount_one": "{count} group",
+    "groupCount_other": "{count} groups",
+    "groupCount": "{count} groups",
+    "issuesHeading": "Issues ({count})",
+    "sevAll": "All",
+    "sevError": "Error",
+    "sevWarning": "Warning",
+    "sevInfo": "Info",
+    "allPassed": "All clear — no lint issues match the current filter!",
+    "inspectBtn": "Inspect",
+    "formatBreakdown": "Format Breakdown",
+    "formatBucketMeta_one": "{count} item · {size}",
+    "formatBucketMeta_other": "{count} items · {size}",
+    "formatBucketMeta": "{count} items · {size}",
+    "largestAssets": "Largest Assets",
+    "duplicateGroups": "Duplicate Hash Groups",
+    "duplicateGroupMeta": "{count} identical · {size} wasted"
+  }
+}

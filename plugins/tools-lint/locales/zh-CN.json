@@ -1,0 +1,92 @@
+{
+  "$manifest": {
+    "name": "切图体检与资产治理",
+    "description": "纯只读 Rust 多线程资产体检插件：提供 7 项静态规范扫描（体积、分辨率、偶数/4px 对齐、透明留白占比、非 ASCII 与非法字符、豁免 Glob）、健康分仪表盘、Top 大文件与重复哈希组治理，支持实时单图检视面板。",
+    "tags": ["Tier 2 Sidecar", "Rust 原生", "切图体检"],
+    "contributes": {
+      "activityRail": {
+        "tools-lint": {
+          "title": "切图体检",
+          "shortLabel": "体检"
+        }
+      },
+      "inspectorPanels": {
+        "tools-lint.asset": {
+          "title": "切图规范体检"
+        }
+      },
+      "commands": {
+        "tools-lint.open": {
+          "title": "打开切图体检与资产治理工作台"
+        }
+      }
+    }
+  },
+  "view": {
+    "title": "切图体检",
+    "shortLabel": "体检",
+    "headerTitle": "切图体检与资产治理",
+    "emptyTitle": "切图体检与资产治理",
+    "emptyDesc": "请先在顶部或左侧打开任意本地或 NAS 工作区。纯只读多线程扫描，零文件修改风险。"
+  },
+  "command": {
+    "open": "打开切图体检与资产治理工作台",
+    "category": "资产工具"
+  },
+  "inspector": {
+    "title": "切图规范体检",
+    "emptyHint": "请先在工作区中选中一项资产，自动按当前工作区规则实时体检。",
+    "checking": "体检中…",
+    "skipped": "已豁免",
+    "passed": "通过",
+    "issueCount": "{count} 项告警",
+    "skippedHint": "该路径命中跳过体检 Glob 规则，已自动豁免。",
+    "passedHint": "当前资产全部静态规范校验通过。",
+    "openWorkbenchBtn": "打开完整体检与治理工作台"
+  },
+  "lint": {
+    "rulesSavedToast": "切图体检规则已保存",
+    "doneToast": "体检完成：健康分 {score}/100（{count} 条告警）",
+    "failedToast": "规范体检失败: {error}",
+    "rulesHeading": "切图规范体检规则（7 项静态规则 + 豁免 Glob）",
+    "rulesDesc": "同时支持无版本普通本地目录与 CAS 快照版本；保存规则后可直接驱动桌面端、单图检视面板与 CLI 统一体检。",
+    "saveRulesBtn": "保存规则",
+    "runningBtn": "体检扫描中…",
+    "saveAndRunBtn": "保存并运行体检",
+    "notifyBtn": "推送群汇总",
+    "notifyTitle": "Vexel 切图体检报告 — {name}",
+    "notifyBody": "- 工作区：**{name}**\n- 健康分：**{score}/100** · 错误：{errors} · 警告：{warnings} · 提示：{infos} · 重复组：{dups}",
+    "notifySentToast": "体检汇总已推送到群机器人",
+    "notifyFailedToast": "推送体检汇总失败: {error}",
+    "maxFileSizeKb": "体积上限 KB",
+    "maxResolutionPx": "最大单边 PX",
+    "maxTransparentMarginPct": "透明留白上限 %",
+    "ruleEvenDim": "要求偶数尺寸 (2px)",
+    "ruleMult4": "强制 4px 对齐 (ETC2/ASTC)",
+    "ruleAsciiOnly": "禁止中文/非 ASCII 路径",
+    "ruleNoSpacesSpecial": "禁止空格与特殊符号",
+    "skipGlobsLabel": "跳过体检 Glob（逗号分隔）",
+    "skipGlobsPlaceholder": "例如: **/raw/**, **/*.psd",
+    "exemptGlobsLabel": "尺寸对齐豁免 Glob（逗号分隔）",
+    "exemptGlobsPlaceholder": "例如: ui/slices/**, **/btn_*.png",
+    "healthScore": "资产健康分",
+    "totalScanned": "扫描总量",
+    "itemCount": "{count} 项",
+    "errorCount": "严重错误",
+    "warningCount": "规范警告",
+    "duplicateWaste": "重复文件浪费",
+    "groupCount": "{count} 组",
+    "issuesHeading": "告警清单 ({count})",
+    "sevAll": "全部",
+    "sevError": "错误",
+    "sevWarning": "警告",
+    "sevInfo": "提示",
+    "allPassed": "全部通过，当前筛选项无规范问题！",
+    "inspectBtn": "检视",
+    "formatBreakdown": "格式体积分布",
+    "formatBucketMeta": "{count} 项 · {size}",
+    "largestAssets": "Top 体积资产",
+    "duplicateGroups": "重复哈希组",
+    "duplicateGroupMeta": "{count} 份相同 · 浪费 {size}"
+  }
+}
