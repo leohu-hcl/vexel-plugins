@@ -2127,7 +2127,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "sidecar-common"
-version = "3.0.0-rc.1"
+version = "3.0.0-rc.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -2508,7 +2508,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vexel-lint-sidecar"
-version = "3.0.0-rc.1"
+version = "3.0.0-rc.2"
 dependencies = [
  "globset",
  "image",
@@ -2520,7 +2520,7 @@ dependencies = [
 
 [[package]]
 name = "vexel-ocr-sidecar"
-version = "3.0.0-rc.1"
+version = "3.0.0-rc.2"
 dependencies = [
  "chrono",
  "hex",
@@ -2533,7 +2533,7 @@ dependencies = [
 
 [[package]]
 name = "vexel-review-sidecar"
-version = "3.0.0-rc.1"
+version = "3.0.0-rc.2"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -2545,12 +2545,14 @@ dependencies = [
 
 [[package]]
 name = "vexel-unity-sync-sidecar"
-version = "3.0.0-rc.1"
+version = "3.0.0-rc.2"
 dependencies = [
  "chrono",
+ "globset",
  "image",
  "serde",
  "serde_json",
+ "sha2",
  "sidecar-common",
  "uuid",
 ]

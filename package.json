@@ -1,6 +1,6 @@
 {
   "name": "vexel-plugins",
-  "version": "3.0.0-rc.1",
+  "version": "3.0.0-rc.2",
   "private": true,
   "type": "module",
   "description": "Curated external .vpkg plugins monorepo & static marketplace generator for Vexel",

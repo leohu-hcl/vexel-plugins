@@ -1,9 +1,9 @@
 {
   "id": "vexel.export.unity",
   "name": "Unity 资产导出与同步管线",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "prerelease": true,
-  "releaseNotes": "独立 Unity 资产导出与同步管线：支持独立导出、画廊右键单文件同步、自动读取画布九宫格回写 .meta 与可选审核/群通知联动。",
+  "releaseNotes": "新增「仅同步已映射目录」、跳过非 ASCII 与忽略 Glob；支持 Dry-Run 字节差异预检、预览内单行/勾选/筛选手动同步、4 模式视觉 Diff、成对重命名/移动 Unity 文件与 .meta（保留原 GUID）、可折叠层级路径映射树、复制文件名，以及基于零端口文件桥的一键 Unity 资产定位与自动刷新。",
   "apiVersion": "1.0",
   "tier": "external_bridge",
   "author": "Vexel",
@@ -33,6 +33,7 @@
     "assets:read",
     "fs:workspace-read",
     "fs:workspace-write",
+    "clipboard:write",
     "process:sidecar",
     "ui:toast"
   ],
